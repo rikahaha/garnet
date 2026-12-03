@@ -278,6 +278,34 @@ def churn(out):
                 print(f"  WARNING {name}: set sizes at the end {sorted(sizes)}", flush=True)
 
 
+def recovery(out):
+    """Recovery time with parallel chain loading: 20 sets x 1M members, 3 checkpoints under load (the last one's chains end in
+    deltas), kill -9, time until the restarted server answers. Baseline once, delta with RECOVERY_THREADS_LIST loader threads
+    (default 0 4 8 16), REPS repetitions; GC trace of each recovering server kept."""
+    sys.path.insert(0, HERE)
+    import recovery_time as rt
+    rt.MEMBERS, rt.SETS = 1000000, 20
+    rows = []
+    for rep in range(1, REPS + 1):
+        for threads in ["base"] + os.environ.get("RECOVERY_THREADS_LIST", "0 4 8 16").split():
+            config = "baseline" if threads == "base" else "delta"
+            gc = f"{out}/recovery_{config}_t{threads}_r{rep}_gc.csv"
+            os.environ["GARNET_GC_TRACE"] = gc
+            os.environ["GARNET_SORTEDSET_RECOVERY_THREADS"] = "0" if threads == "base" else threads
+            secs, side, files = rt.run(config, 2)
+            pause = 0.0
+            if os.path.exists(gc):
+                g = list(csv.DictReader(open(gc)))
+                pause = float(g[-1]["pause_ms"]) if g else 0.0
+            rows.append((config, threads, rep, secs, pause, side))
+            print(f"recovery {config:8s} threads={threads:>4} r{rep}: {secs:.2f} s (GC pause {pause:.0f} ms, side store {side / 1e6:.0f} MB, "
+                  f"files per set {sorted(files)})", flush=True)
+    os.environ.pop("GARNET_GC_TRACE", None)
+    with open(f"{out}/recovery.csv", "w") as f:
+        f.write("config,threads,rep,recover_s,gc_pause_ms,side_bytes\n")
+        f.writelines(",".join(map(str, r)) + "\n" for r in rows)
+
+
 def savetime(out):
     rows = []
     for rep in range(1, REPS + 1):
@@ -328,5 +356,6 @@ if __name__ == "__main__":
     out = os.path.abspath(sys.argv[1])
     os.makedirs(out, exist_ok=True)
     for what in sys.argv[2:] or ["zaddrem", "savetime", "rounds", "scaling"]:
-        {"zaddrem": zaddrem, "scaling": scaling, "savetime": savetime, "rounds": rounds, "listcmp": listcmp, "churn": churn}[what](out)
+        {"zaddrem": zaddrem, "scaling": scaling, "savetime": savetime, "rounds": rounds, "listcmp": listcmp, "churn": churn,
+         "recovery": recovery}[what](out)
     shutil.rmtree(os.path.join(out, "work"), ignore_errors=True)
