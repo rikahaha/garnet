@@ -2,8 +2,10 @@
 // Licensed under the MIT license.
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Threading;
 using System.IO;
 using System.IO.Hashing;
 using Garnet.common;
@@ -58,6 +60,16 @@ namespace Garnet.server
         // Chains referenced since the last completed checkpoint (uid -> lowest chain start), and by the recovered checkpoint.
         static readonly Dictionary<long, long> checkpointRefs = new(), recoveryRefs = new();
 
+        // The stub (uid -> chain file sequence number) each set got in the snapshot of the checkpoint being taken, written as a
+        // manifest when it completes: a hint for loading chains in parallel at recovery (see StartPrefetch).
+        static readonly Dictionary<long, long> checkpointStubs = new();
+        const string ManifestName = "prefetch.manifest";
+
+        /// <summary>Threads that load chains in parallel at recovery (GARNET_SORTEDSET_RECOVERY_THREADS, default 8; 0 = load each set
+        /// when its stub is read, one after another).</summary>
+        public static readonly int RecoveryThreads = int.TryParse(Environment.GetEnvironmentVariable("GARNET_SORTEDSET_RECOVERY_THREADS"),
+            NumberStyles.Integer, CultureInfo.InvariantCulture, out var threads) ? threads : 8;
+
         /// <summary>Whether snapshot flushes may write stubs now.</summary>
         public static bool Enabled => DeltaMode && writable && root is not null;
 
@@ -70,6 +82,7 @@ namespace Garnet.server
                 writable = allowWrite;
                 checkpointRefs.Clear();
                 recoveryRefs.Clear();
+                checkpointStubs.Clear();
             }
         }
 
@@ -97,6 +110,20 @@ namespace Garnet.server
         /// <summary>A stub written into this checkpoint's snapshot refers to the chain of <paramref name="uid"/> from <paramref name="chainStart"/>.</summary>
         public static void RecordCheckpointReference(long uid, long chainStart) => Record(checkpointRefs, uid, chainStart);
 
+        /// <summary>As <see cref="RecordCheckpointReference(long, long)"/>, also noting the stub's file <paramref name="seq"/> for the manifest.</summary>
+        public static void RecordCheckpointReference(long uid, long chainStart, long seq)
+        {
+            Record(checkpointRefs, uid, chainStart);
+            lock (gate)
+            {
+                if (!checkpointStubs.TryGetValue(uid, out var s) || seq > s)
+                    checkpointStubs[uid] = seq;
+            }
+        }
+
+        /// <summary>A recovered stub refers to the chain of <paramref name="uid"/> from <paramref name="chainStart"/>: keep it.</summary>
+        public static void RecordRecoveryReference(long uid, long chainStart) => Record(recoveryRefs, uid, chainStart);
+
         static void Record(Dictionary<long, long> refs, long uid, long chainStart)
         {
             lock (gate)
@@ -114,8 +141,10 @@ namespace Garnet.server
             {
                 if (root is null)
                     return;
+                WriteManifest();
                 Collect(checkpointRefs);
                 checkpointRefs.Clear();
+                checkpointStubs.Clear();
             }
         }
 
@@ -128,6 +157,121 @@ namespace Garnet.server
                     return;
                 Collect(recoveryRefs);
                 recoveryRefs.Clear();
+            }
+        }
+
+        // Caller holds the gate. Best effort: the manifest is only a hint (a stale or missing one costs only parallelism).
+        static void WriteManifest()
+        {
+            try
+            {
+                _ = Directory.CreateDirectory(root);
+                var path = Path.Combine(root, ManifestName);
+                var tmp = path + ".tmp";
+                using (var w = new StreamWriter(tmp, append: false))
+                {
+                    foreach (var (uid, seq) in checkpointStubs)
+                        w.WriteLine(FormattableString.Invariant($"{uid:x16} {seq}"));
+                }
+                File.Move(tmp, path, overwrite: true);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        sealed class PrefetchEntry
+        {
+            public int State;  // 0 = queued, 1 = taken by a loader thread, 2 = taken by the recovery thread (it loads itself)
+            public object Value;
+            public Exception Error;
+            public readonly ManualResetEventSlim Done = new(false);
+        }
+
+        static Dictionary<(long Uid, long Seq), PrefetchEntry> prefetch;
+        static ConcurrentQueue<(long Uid, long Seq)> prefetchQueue;
+
+        /// <summary>
+        /// Before recovery reads the log: start <see cref="RecoveryThreads"/> threads that load, in parallel, the chains the last completed
+        /// checkpoint's stubs refer to (from the manifest), each with <paramref name="load"/>. A stub read during recovery then takes the
+        /// result (<see cref="TryTakePrefetched"/>) instead of loading it there, one set after another. The manifest is only a hint: a stub
+        /// it does not list, or lists with another file, is loaded where it is read, as without prefetching.
+        /// </summary>
+        /// <returns>The number of chains queued.</returns>
+        public static int StartPrefetch(Func<long, long, object> load)
+        {
+            lock (gate)
+            {
+                prefetch = null;
+                if (root is null || RecoveryThreads <= 0)
+                    return 0;
+                var path = Path.Combine(root, ManifestName);
+                if (!File.Exists(path))
+                    return 0;
+                var entries = new Dictionary<(long, long), PrefetchEntry>();
+                var queue = new ConcurrentQueue<(long, long)>();
+                foreach (var line in File.ReadLines(path))
+                {
+                    var parts = line.Split(' ');
+                    if (parts.Length == 2 && long.TryParse(parts[0], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var uid)
+                        && long.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var seq) && entries.TryAdd((uid, seq), new PrefetchEntry()))
+                        queue.Enqueue((uid, seq));
+                }
+                prefetch = entries;
+                prefetchQueue = queue;
+                for (var i = 0; i < Math.Min(RecoveryThreads, entries.Count); i++)
+                {
+                    new Thread(() =>
+                    {
+                        while (queue.TryDequeue(out var key))
+                        {
+                            if (!entries.TryGetValue(key, out var e) || Interlocked.CompareExchange(ref e.State, 1, 0) != 0)
+                                continue;
+                            try { e.Value = load(key.Item1, key.Item2); }
+                            catch (Exception ex) { e.Error = ex; }
+                            finally { e.Done.Set(); }
+                        }
+                    })
+                    { IsBackground = true, Name = "SortedSetRecoveryLoad" }.Start();
+                }
+                return entries.Count;
+            }
+        }
+
+        /// <summary>
+        /// Take the prefetched result for the stub (<paramref name="uid"/>, <paramref name="seq"/>), waiting if a loader thread is still on it.
+        /// False if it is not prefetched or no thread has started on it yet (the caller then loads it itself). A failed load rethrows.
+        /// </summary>
+        public static bool TryTakePrefetched(long uid, long seq, out object result)
+        {
+            PrefetchEntry e;
+            lock (gate)
+            {
+                if (prefetch is null || !prefetch.Remove((uid, seq), out e))
+                {
+                    result = null;
+                    return false;
+                }
+            }
+            if (Interlocked.CompareExchange(ref e.State, 2, 0) == 0)
+            {
+                result = null;  // not started: load it here rather than wait for a thread to reach it
+                return false;
+            }
+            e.Done.Wait();
+            if (e.Error is not null)
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e.Error);
+            result = e.Value;
+            return true;
+        }
+
+        /// <summary>Recovery is over: drop prefetched results nobody took (e.g. a stale manifest) and stop the loader threads.</summary>
+        public static void EndPrefetch()
+        {
+            lock (gate)
+            {
+                prefetchQueue?.Clear();
+                prefetch = null;
+                prefetchQueue = null;
             }
         }
 
@@ -175,6 +319,14 @@ namespace Garnet.server
         /// </summary>
         public static Dictionary<byte[], double> LoadChain(long uid, long seq)
         {
+            var members = LoadChain(uid, seq, out var chainStart);
+            Record(recoveryRefs, uid, chainStart);
+            return members;
+        }
+
+        /// <summary>As <see cref="LoadChain(long, long)"/>, without recording a recovery reference; <paramref name="chainStart"/> = the chain's full file.</summary>
+        public static Dictionary<byte[], double> LoadChain(long uid, long seq, out long chainStart)
+        {
             // Walk back from seq to the full file using the headers.
             var chain = new List<(long Seq, Header Header)>();
             var cur = seq;
@@ -196,7 +348,7 @@ namespace Garnet.server
             var members = new Dictionary<byte[], double>(ByteArrayComparer.Instance);
             for (var i = chain.Count - 1; i >= 0; i--)
                 Apply(uid, chain[i].Seq, members);
-            Record(recoveryRefs, uid, chain[^1].Seq);
+            chainStart = chain[^1].Seq;
             return members;
         }
 

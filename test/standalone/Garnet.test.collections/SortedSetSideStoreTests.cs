@@ -200,6 +200,43 @@ namespace Garnet.test
             w.Commit();
         }
 
+        /// <summary>
+        /// Recovery loads the chains listed in the manifest of the last completed checkpoint on loader threads; a stub then takes the
+        /// result. A stub not in the manifest is not prefetched; a stale manifest entry nobody takes is dropped without error.
+        /// </summary>
+        [Test]
+        public void ManifestChainsArePrefetchedInParallel()
+        {
+            const long a = 0xa1, b = 0xb2, c = 0xc3;
+            Write(a, 1, full: true, 0, 1, [("a1", 1), ("a2", 2)]);
+            Write(b, 1, full: true, 0, 1, [("b1", 1)]);
+            Write(b, 2, full: false, 1, 1, [("b2", 2)], ["b1"]);
+            Write(c, 1, full: true, 0, 1, [("c1", 1)]);
+            SortedSetSideStore.RecordCheckpointReference(a, 1, 1);
+            SortedSetSideStore.RecordCheckpointReference(b, 1, 2);
+            SortedSetSideStore.RecordCheckpointReference(c, 1, 1);
+            SortedSetSideStore.OnCheckpointCompleted();  // writes the manifest
+            File.Delete(SortedSetSideStore.PathFor(c, 1)); // c's entry is now stale
+
+            var loads = 0;
+            var queued = SortedSetSideStore.StartPrefetch((uid, seq) =>
+            {
+                System.Threading.Interlocked.Increment(ref loads);
+                return SortedSetSideStore.LoadChain(uid, seq, out _).ToDictionary(kv => Encoding.ASCII.GetString(kv.Key), kv => kv.Value);
+            });
+            ClassicAssert.AreEqual(3, queued);
+
+            object result;
+            if (SortedSetSideStore.TryTakePrefetched(b, 2, out result))
+                CollectionAssert.AreEquivalent(new Dictionary<string, double> { ["b2"] = 2 }, (Dictionary<string, double>)result);
+            if (SortedSetSideStore.TryTakePrefetched(a, 1, out result))
+                CollectionAssert.AreEquivalent(new Dictionary<string, double> { ["a1"] = 1, ["a2"] = 2 }, (Dictionary<string, double>)result);
+            ClassicAssert.IsFalse(SortedSetSideStore.TryTakePrefetched(a, 1, out _), "taken twice");
+            ClassicAssert.IsFalse(SortedSetSideStore.TryTakePrefetched(0xdd, 1, out _), "not in the manifest");
+            SortedSetSideStore.EndPrefetch();                // c is never taken: no error
+            ClassicAssert.IsFalse(SortedSetSideStore.TryTakePrefetched(c, 1, out _));
+        }
+
         [Test]
         public void CompletedCheckpointKeepsOnlyReferencedChains()
         {

@@ -169,7 +169,19 @@ namespace Garnet.server
         /// <param name="db">Database to recover</param>
         protected async ValueTask<long> RecoverDatabaseCheckpointAsync(GarnetDatabase db)
         {
-            var storeVersion = await db.Store.RecoverAsync().ConfigureAwait(false);
+            // Research prototype (ckpt-gc): load sorted set chains of the last checkpoint in parallel while the log is read.
+            if (db.Id == 0)
+                _ = SortedSetSideStore.StartPrefetch(SortedSetObject.LoadMembersForPrefetch);
+            long storeVersion;
+            try
+            {
+                storeVersion = await db.Store.RecoverAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                if (db.Id == 0)
+                    SortedSetSideStore.EndPrefetch();
+            }
             Logger?.LogInformation("Recovered store to version {storeVersion}", storeVersion);
             if (db.Id == 0)
                 SortedSetSideStore.OnRecoveryCompleted();

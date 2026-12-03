@@ -185,19 +185,20 @@ namespace Garnet.server
             var count = reader.ReadInt32();
             if (count == SortedSetSideStore.StubMarker)
             {
-                // Delta mode stub: the members are in the side store.
+                // Delta mode stub: the members are in the side store. Take them already loaded by a recovery loader thread when
+                // there is one (parallel loading), else load them here.
                 var uid = reader.ReadInt64();
                 var seq = reader.ReadInt64();
                 var expected = reader.ReadInt32();
-                var members = SortedSetSideStore.LoadChain(uid, seq);
-                if (members.Count != expected)
-                    throw new GarnetException($"Sorted set side store chain of {uid:x16} at {seq} has {members.Count} members, expected {expected}");
-                foreach (var (item, score) in members)
-                {
-                    sortedSetDict.Add(item, score);
-                    _ = sortedSet.Add((score, item));
-                    UpdateSize(item);
-                }
+                var loaded = SortedSetSideStore.TryTakePrefetched(uid, seq, out var prefetched)
+                    ? (LoadedMembers)prefetched
+                    : LoadMembers(uid, seq);
+                if (loaded.Store.Count != expected)
+                    throw new GarnetException($"Sorted set side store chain of {uid:x16} at {seq} has {loaded.Store.Count} members, expected {expected}");
+                sortedSetDict = loaded.Store;
+                sortedSet = loaded.Tree;
+                HeapMemorySize += loaded.HeapBytes;
+                SortedSetSideStore.RecordRecoveryReference(uid, loaded.ChainStart);
                 return;
             }
             for (var i = 0; i < count; i++)
@@ -232,6 +233,38 @@ namespace Garnet.server
                 }
             }
         }
+
+        /// <summary>Members of a sorted set loaded from a side store chain, built into the object's structures (on any thread).</summary>
+        internal sealed class LoadedMembers
+        {
+            public SortedSetMemberStore Store;
+            public SortedSet<(double Score, byte[] Element)> Tree;
+            public long HeapBytes;
+            public long ChainStart;
+        }
+
+        /// <summary>Load the chain (<paramref name="uid"/>, <paramref name="seq"/>) and build the member store and the score tree from it.
+        /// Touches no shared state, so recovery loader threads can run it for several sets at once.</summary>
+        internal static LoadedMembers LoadMembers(long uid, long seq)
+        {
+            var members = SortedSetSideStore.LoadChain(uid, seq, out var chainStart);
+            var loaded = new LoadedMembers
+            {
+                Store = new SortedSetMemberStore(),
+                Tree = new SortedSet<(double Score, byte[] Element)>(SortedSetComparer.Instance),
+                ChainStart = chainStart,
+            };
+            foreach (var (item, score) in members)
+            {
+                loaded.Store.Add(item, score);
+                _ = loaded.Tree.Add((score, item));
+                loaded.HeapBytes += ItemSize(item);
+            }
+            return loaded;
+        }
+
+        /// <summary>Recovery loader entry (<see cref="SortedSetSideStore.StartPrefetch"/>).</summary>
+        internal static object LoadMembersForPrefetch(long uid, long seq) => LoadMembers(uid, seq);
 
         /// <summary>
         /// Copy constructor
@@ -496,7 +529,7 @@ namespace Garnet.server
 
             // The file is on disk: it is the base for the next chain file, and this checkpoint's stub refers to its chain.
             store.CommitChainFile(view, seq, full);
-            SortedSetSideStore.RecordCheckpointReference(uid, chainStart);
+            SortedSetSideStore.RecordCheckpointReference(uid, chainStart, seq);
 
             base.DoSerialize(writer);
             writer.Write(SortedSetSideStore.StubMarker);
@@ -1024,11 +1057,14 @@ namespace Garnet.server
             return sortedSetDict.ElementAt(index);
         }
 
+        // item's length + overhead to store item + value of type double added to sorted set and dictionary + overhead for those datastructures
+        private static long ItemSize(ReadOnlySpan<byte> item)
+            => Utility.RoundUp(item.Length, IntPtr.Size) + MemoryUtils.ByteArrayOverhead + (2 * sizeof(double))
+                + MemoryUtils.SortedSetEntryOverhead + MemoryUtils.DictionaryEntryOverhead;
+
         private void UpdateSize(ReadOnlySpan<byte> item, bool add = true)
         {
-            // item's length + overhead to store item + value of type double added to sorted set and dictionary + overhead for those datastructures
-            var memorySize = Utility.RoundUp(item.Length, IntPtr.Size) + MemoryUtils.ByteArrayOverhead + (2 * sizeof(double))
-                + MemoryUtils.SortedSetEntryOverhead + MemoryUtils.DictionaryEntryOverhead;
+            var memorySize = ItemSize(item);
 
             if (add)
                 HeapMemorySize += memorySize;

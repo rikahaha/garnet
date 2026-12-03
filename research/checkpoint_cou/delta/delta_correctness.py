@@ -41,7 +41,8 @@ def side_files():
     """(uid dir, file name) of every chain file under the work directory."""
     out = []
     for d in glob.glob(os.path.join(cc.WORK, "**", "sortedset-members", "*"), recursive=True):
-        out += [(os.path.basename(d), f) for f in sorted(os.listdir(d))]
+        if os.path.isdir(d):  # skip files such as the prefetch manifest
+            out += [(os.path.basename(d), f) for f in sorted(os.listdir(d))]
     return sorted(out)
 
 
