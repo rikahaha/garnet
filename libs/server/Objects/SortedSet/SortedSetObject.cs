@@ -420,15 +420,17 @@ namespace Garnet.server
         {
             var store = sortedSetDict;
             var uid = store.Uid;
-            var full = store.BaseSeq == 0
-                || store.ChainDeltas >= SortedSetSideStore.MaxChainDeltas
+            // The base is read once, under the store's gate, together with the check that it is still the one the view was opened
+            // against (deleted keys and changes since it still recorded). Everything below uses these values: a foreground write that
+            // drops the base meanwhile must not change the base number written into this delta's header.
+            var intact = store.TryGetBase(view, out var baseSeq, out var baseChainStart, out var chainDeltas);
+            var full = !intact
+                || chainDeltas >= SortedSetSideStore.MaxChainDeltas
                 || view.ChangedSinceBase + view.DeletedSinceBase > SortedSetSideStore.MaxDeltaRatio * view.Count
-                || !SortedSetSideStore.Exists(uid, store.BaseSeq)
-                || !SortedSetSideStore.Exists(uid, store.ChainStart);
-            // A delta also needs the base it was opened against to be intact (deleted keys and changes since it are still recorded).
-            full = full || !store.BaseIntact(view);
+                || !SortedSetSideStore.Exists(uid, baseSeq)
+                || !SortedSetSideStore.Exists(uid, baseChainStart);
             var seq = store.AllocateSeq();  // never reuses a number: a file of the last completed checkpoint's chain may still exist
-            var chainStart = full ? seq : store.ChainStart;
+            var chainStart = full ? seq : baseChainStart;
 
             // Phase timing (trace only): finding the rows to write (reading the view), encoding them into the file stream, and
             // committing the file (trailer, write-out, fsync).
@@ -437,7 +439,7 @@ namespace Garnet.server
             long changedCount = 0, fileBytes, read = 0;
             double fsyncUs;
             var listRead = false;
-            using (var file = SortedSetSideStore.CreateWriter(uid, seq, full, full ? 0 : store.BaseSeq, chainStart))
+            using (var file = SortedSetSideStore.CreateWriter(uid, seq, full, full ? 0 : baseSeq, chainStart))
             {
                 if (!full)
                 {

@@ -155,6 +155,33 @@ namespace Garnet.test
             ClassicAssert.GreaterOrEqual(listReads, 6);
         }
 
+        /// <summary>
+        /// A base dropped by foreground deletes after a view opened (and before its writer reads the base) is seen by the writer as
+        /// not intact, in one consistent read, so it writes a full file instead of a delta whose header names base 0.
+        /// </summary>
+        [Test]
+        public void BaseDroppedAfterViewOpensIsSeenAsNotIntact()
+        {
+            var store = new SortedSetMemberStore(memberMode: true, trackChanges: true);
+            for (var i = 0; i < Keys; i++) store[K(i)] = i;
+            var view = store.TryOpenView(owner: this);
+            _ = ReadAll(store, view);
+            var seq = store.AllocateSeq();
+            store.CommitChainFile(view, seq, full: true);
+            store.Close(view);
+
+            view = store.TryOpenView(owner: this);
+            ClassicAssert.IsTrue(store.TryGetBase(view, out var b0, out var c0, out var d0));
+            ClassicAssert.AreEqual((seq, seq, 0), (b0, c0, d0));
+
+            // Deleting more than a quarter of the set (+1024) drops the base while the view is open.
+            for (var i = 0; i < Keys - 10; i++) _ = store.Remove(K(i));
+            ClassicAssert.IsFalse(store.TryGetBase(view, out var b1, out var c1, out _));
+            ClassicAssert.AreEqual((0L, 0L), (b1, c1));
+            ClassicAssert.IsFalse(store.TryBeginChangeListRead(view));
+            store.Close(view);
+        }
+
         [Test]
         public void ClosingAnUnreadViewReleasesRetainedMembers()
         {

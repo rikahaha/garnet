@@ -127,3 +127,5 @@
   `ExistingChainFileIsNeverOverwritten`；两者在旧行为下都失败。
 - 打开视图不再复制被删 key（O(1)）；写链文件时 `ReadDeletedKeys` 按位置和轮次读取；视图打开期间 `DropBase` 推迟清空列表。
 - 已知限制：侧存储是进程内静态状态，同一进程的多个实例会互相干扰。
+- 写链文件时基版本号、链起点、差量个数在同一次加锁中与"基版本仍有效"一起读出（`TryGetBase`），避免检查与读取之间被前台的
+  `DropBase` 改掉，写出基版本号为 0 的差量。单元测试 `BaseDroppedAfterViewOpensIsSeenAsNotIntact`。

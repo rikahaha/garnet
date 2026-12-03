@@ -393,10 +393,22 @@ namespace Garnet.server
         }
 
         /// <summary>Whether the view's base is still intact (no <see cref="DropBase"/> since it opened), so a delta against it is valid.</summary>
-        public bool BaseIntact(View view)
+        public bool BaseIntact(View view) => TryGetBase(view, out _, out _, out _);
+
+        /// <summary>
+        /// In one hold of the gate: whether the view's base is intact (no <see cref="DropBase"/> since the view opened, and a base exists),
+        /// and the base's sequence number, its chain's full file and the deltas in that chain. A writer decides and builds a delta from
+        /// these values only: a <see cref="DropBase"/> by a foreground write right after this call cannot change them under it.
+        /// </summary>
+        public bool TryGetBase(View view, out long baseSeq, out long chainStart, out int chainDeltas)
         {
             lock (gate)
-                return view.ChainGeneration == chainGeneration && BaseSeq != 0;
+            {
+                baseSeq = BaseSeq;
+                chainStart = ChainStart;
+                chainDeltas = ChainDeltas;
+                return view.ChainGeneration == chainGeneration && baseSeq != 0;
+            }
         }
 
         /// <summary>Read up to <paramref name="maxMembers"/> changed boundary members (see <see cref="TryBeginChangeListRead"/>).</summary>
