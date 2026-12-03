@@ -85,7 +85,6 @@ namespace Garnet.server
             // member is pending (no cursor), so changed and deleted members keep their boundary data until the view closes.
             internal bool ListRead;
             internal int ChangesEnd, ListIndex;
-            internal HashSet<long> ListSeen;
 
             /// <summary>Number of members at the boundary.</summary>
             public int Count { get; }
@@ -115,12 +114,12 @@ namespace Garnet.server
         long lastViewLimit;
         readonly List<(int Epoch, long Count, long KeyBytes)> deletes;
         readonly List<(int Epoch, long Count)> changes;
-        readonly List<(int Epoch, byte[] Key)> deletedKeys;  // delta mode only
+        readonly ChunkedQueue<(int Epoch, byte[] Key)> deletedKeys;  // delta mode only
 
         // Delta mode: each member's first change in an epoch (insertions included), pruned up to the base; and the slots that keep
         // boundary data for the open view (old score, or a deleted member), released when the view closes.
-        readonly List<(int Epoch, int Slot, long Id)> changedSlots;
-        readonly List<int> captured;
+        readonly ChunkedQueue<(int Epoch, int Slot, long Id)> changedSlots;
+        readonly ChunkedQueue<int> captured;
         bool dropChangesOnClose;
 
         /// <summary>Random id of this store, naming its chain in the side store.</summary>
@@ -162,11 +161,11 @@ namespace Garnet.server
                 gate = new object();
                 deletes = new List<(int, long, long)>();
                 changes = new List<(int, long)>();
-                captured = new List<int>();
+                captured = new ChunkedQueue<int>();
                 if (trackChanges)
                 {
-                    deletedKeys = new List<(int, byte[])>();
-                    changedSlots = new List<(int, int, long)>();
+                    deletedKeys = new ChunkedQueue<(int, byte[])>();
+                    changedSlots = new ChunkedQueue<(int, int, long)>();
                 }
             }
             else
@@ -362,7 +361,6 @@ namespace Garnet.server
                     return false;
                 view.ListRead = true;
                 view.ListIndex = 0;
-                view.ListSeen = new HashSet<long>();
                 return true;
             }
         }
@@ -426,7 +424,7 @@ namespace Garnet.server
                 {
                     var (e, slot, id) = changedSlots[view.ListIndex++];
                     scanned++;
-                    if (e <= view.BaseEpoch || e > view.Epoch || id > view.Limit || !view.ListSeen.Add(id))
+                    if (e <= view.BaseEpoch || e > view.Epoch || id > view.Limit)
                         continue;
                     // The slot must still hold this member: live, or deleted after the boundary and retained for the view.
                     var flags = Flags(slot);
@@ -434,7 +432,9 @@ namespace Garnet.server
                         continue;
                     var hasOld = (flags & HasOldFlag) != 0;
                     var modEpoch = hasOld ? OldModEpoch(slot) : ModEpoch(slot);
-                    if (modEpoch <= view.BaseEpoch || modEpoch > view.Epoch)
+                    // A member has one entry per epoch it was changed in. Emit only the entry of its last change at or before the
+                    // boundary, so each member is written once without a set of seen ids (no allocation).
+                    if (modEpoch != e)
                         continue;
                     rows.Add((Key(slot), hasOld ? OldScore(slot) : Score(slot)));
                 }
@@ -451,15 +451,22 @@ namespace Garnet.server
                 baseEpoch = view.Epoch;
                 _ = deletes.RemoveAll(d => d.Epoch <= baseEpoch);
                 _ = changes.RemoveAll(c => c.Epoch <= baseEpoch);
-                _ = deletedKeys?.RemoveAll(d => d.Epoch <= baseEpoch);
-                if (changedSlots is not null && view.ListRead)
+                // Entries are appended in epoch order, so those up to the base are a prefix; later ones (after this view's
+                // boundary) are kept.
+                if (deletedKeys is not null)
                 {
-                    // Entries up to the base are no longer needed; later ones (after this view's boundary) are kept.
-                    _ = changedSlots.RemoveAll(c => c.Epoch <= baseEpoch);
+                    var n = 0;
+                    while (n < deletedKeys.Count && deletedKeys[n].Epoch <= baseEpoch) n++;
+                    deletedKeys.RemoveFirst(n);
+                    view.DeletedEnd = view.DeletedIndex = 0;
+                }
+                if (changedSlots is not null)
+                {
+                    var n = 0;
+                    while (n < changedSlots.Count && changedSlots[n].Epoch <= baseEpoch) n++;
+                    changedSlots.RemoveFirst(n);
                     view.ChangesEnd = view.ListIndex = 0;
                 }
-                else
-                    _ = changedSlots?.RemoveAll(c => c.Epoch <= baseEpoch);
             }
         }
 
@@ -529,7 +536,6 @@ namespace Garnet.server
                     // Nothing retained remains: close under the same gate hold, so no writer can capture in between.
                     captured.Clear();
                     view.Closed = true;
-                    view.ListSeen = null;
                     Volatile.Write(ref active, null);
                     if (dropChangesOnClose)
                     {
