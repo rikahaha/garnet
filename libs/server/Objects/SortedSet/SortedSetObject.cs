@@ -407,7 +407,8 @@ namespace Garnet.server
                 var deltaBytes = view.BaseEpoch == 0 ? fullBytes
                     : 2 * sizeof(int) + changedBytes + view.DeletedSinceBase * sizeof(int) + view.DeletedKeyBytesSinceBase;
                 SortedSetDeltaTrace.Record(sortedSetDict, view.Count, changedCount, view.DeletedSinceBase, view.BaseEpoch, fullBytes, deltaBytes,
-                    HeapObjectBase.InSnapshotFlush ? "inline" : "inline_mainlog", 0);
+                    HeapObjectBase.InSnapshotFlush ? "inline" : "inline_mainlog", 0,
+                    new SortedSetDeltaTrace.Phases(0, 0, 0, 0, 0, 0, 0, sortedSetDict.MaxWriterWaitUs));
             }
 
             if (!SortedSetSideStore.DeltaMode)
@@ -508,7 +509,8 @@ namespace Garnet.server
                 static double Us(long ticks) => ticks * 1e6 / Stopwatch.Frequency;
                 SortedSetDeltaTrace.Record(store, view.Count, changedCount, full ? 0 : view.DeletedSinceBase, view.BaseEpoch, 0, 0,
                     full ? "side_full" : listRead ? "side_delta_list" : "side_delta", fileBytes,
-                    new SortedSetDeltaTrace.Phases(read, Us(scanTicks), Us(encodeTicks), Us(commitTicks), fsyncUs, Us(Stopwatch.GetTimestamp() - tStart)));
+                    new SortedSetDeltaTrace.Phases(read, Us(scanTicks), Us(encodeTicks), Us(commitTicks), fsyncUs, Us(Stopwatch.GetTimestamp() - tStart),
+                        store.LastCommitBaseHoldUs, store.MaxWriterWaitUs));
             }
         }
 

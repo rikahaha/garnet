@@ -4,6 +4,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading;
 
 namespace Garnet.server
@@ -242,7 +243,9 @@ namespace Garnet.server
                 if (Id(slot) <= lastViewLimit)
                 {
                     CountDelete(key.Length);
-                    if (deletedKeys is not null)
+                    // Once the base is dropped (clearing deferred to the open view's close), deleted keys are of no further use: the
+                    // next chain file is full. Not appending keeps the list within its bound.
+                    if (deletedKeys is not null && !dropChangesOnClose)
                     {
                         deletedKeys.Add((epoch, key));
                         // Bound the retained keys when no snapshot write moves the base (e.g. the record stays below the snapshot range):
@@ -304,6 +307,7 @@ namespace Garnet.server
                 lastViewLimit = lastId;
                 view.ChainGeneration = chainGeneration;
                 view.ChangesEnd = changedSlots?.Count ?? 0;  // later entries are epoch > view.Epoch
+                maxWriterWaitTicks = 0;
                 Volatile.Write(ref active, view);
                 return view;
             }
@@ -447,28 +451,54 @@ namespace Garnet.server
         {
             lock (gate)
             {
+                var t0 = SortedSetDeltaTrace.Enabled ? Stopwatch.GetTimestamp() : 0;
                 Validate(view);
                 baseEpoch = view.Epoch;
                 _ = deletes.RemoveAll(d => d.Epoch <= baseEpoch);
                 _ = changes.RemoveAll(c => c.Epoch <= baseEpoch);
-                // Entries are appended in epoch order, so those up to the base are a prefix; later ones (after this view's
-                // boundary) are kept.
+                // Entries are appended in epoch order, so those up to the base are a prefix (found by binary search, not a scan:
+                // this runs under the gate that foreground writers take); later ones (after this view's boundary) are kept.
                 if (deletedKeys is not null)
                 {
-                    var n = 0;
-                    while (n < deletedKeys.Count && deletedKeys[n].Epoch <= baseEpoch) n++;
-                    deletedKeys.RemoveFirst(n);
+                    deletedKeys.RemoveFirst(PrefixUpTo(deletedKeys, baseEpoch, static d => d.Epoch));
                     view.DeletedEnd = view.DeletedIndex = 0;
                 }
                 if (changedSlots is not null)
                 {
-                    var n = 0;
-                    while (n < changedSlots.Count && changedSlots[n].Epoch <= baseEpoch) n++;
-                    changedSlots.RemoveFirst(n);
+                    changedSlots.RemoveFirst(PrefixUpTo(changedSlots, baseEpoch, static c => c.Epoch));
                     view.ChangesEnd = view.ListIndex = 0;
                 }
+                if (SortedSetDeltaTrace.Enabled)
+                    LastCommitBaseHoldUs = (Stopwatch.GetTimestamp() - t0) * 1e6 / Stopwatch.Frequency;
             }
         }
+
+        // Number of leading entries whose epoch is at most maxEpoch, in a queue sorted by epoch.
+        static int PrefixUpTo<T>(ChunkedQueue<T> queue, int maxEpoch, Func<T, int> epochOf)
+        {
+            int lo = 0, hi = queue.Count;
+            while (lo < hi)
+            {
+                var mid = (lo + hi) >>> 1;
+                if (epochOf(queue[mid]) <= maxEpoch) lo = mid + 1;
+                else hi = mid;
+            }
+            return lo;
+        }
+
+        /// <summary>Entries in the change list and the deleted-key list (for tests and diagnostics).</summary>
+        internal (int Changes, int DeletedKeys) BookkeepingCounts
+        {
+            get { lock (gate) return (changedSlots?.Count ?? 0, deletedKeys?.Count ?? 0); }
+        }
+
+        /// <summary>Research trace: how long the last <see cref="CommitBase"/> held the gate, in microseconds.</summary>
+        public double LastCommitBaseHoldUs { get; private set; }
+
+        /// <summary>Research trace: the longest a foreground writer waited for the gate since the last view opened, in microseconds.</summary>
+        public double MaxWriterWaitUs => maxWriterWaitTicks * 1e6 / Stopwatch.Frequency;
+
+        long maxWriterWaitTicks;
 
         /// <summary>The view was written to side store file <paramref name="seq"/> (flushed to disk): it is the new base.</summary>
         public void CommitChainFile(View view, long seq, bool full)
@@ -564,7 +594,8 @@ namespace Garnet.server
 
         void CountChange(int slot)
         {
-            if (changedSlots is not null)
+            // As for deleted keys: after a dropped base (clearing deferred), further entries are of no use and are not kept.
+            if (changedSlots is not null && !dropChangesOnClose)
             {
                 changedSlots.Add((epoch, slot, Id(slot)));
                 // Bound the memory: past half the set (far above the delta threshold) drop the list and the base. Not tied to the
@@ -680,7 +711,15 @@ namespace Garnet.server
         void EnterWriter()
         {
             Interlocked.Increment(ref waitingWriters);
-            Monitor.Enter(gate);
+            if (SortedSetDeltaTrace.Enabled)
+            {
+                var t0 = Stopwatch.GetTimestamp();
+                Monitor.Enter(gate);
+                var waited = Stopwatch.GetTimestamp() - t0;
+                if (waited > maxWriterWaitTicks) maxWriterWaitTicks = waited;  // under the gate
+            }
+            else
+                Monitor.Enter(gate);
             Interlocked.Decrement(ref waitingWriters);
             Interlocked.Increment(ref writerAcquisitions);
         }

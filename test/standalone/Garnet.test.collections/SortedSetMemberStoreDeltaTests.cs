@@ -182,6 +182,31 @@ namespace Garnet.test
             store.Close(view);
         }
 
+        /// <summary>
+        /// Once the base is dropped while a view is open (clearing deferred to the close), further changes and deletes do not grow the
+        /// change list or the deleted-key list; both are empty after the view closes.
+        /// </summary>
+        [Test]
+        public void ListsStopGrowingOnceTheBaseIsDropped()
+        {
+            var store = new SortedSetMemberStore(memberMode: true, trackChanges: true);
+            for (var i = 0; i < Keys; i++) store[K(i)] = i;
+            var view = store.TryOpenView(owner: this);
+            _ = ReadAll(store, view);
+            store.CommitChainFile(view, store.AllocateSeq(), full: true);
+            store.Close(view);
+
+            view = store.TryOpenView(owner: this);
+            for (var i = 0; i < Keys - 10; i++) _ = store.Remove(K(i));   // drops the base (deferred clearing)
+            ClassicAssert.IsFalse(store.BaseIntact(view));
+            var atDrop = store.BookkeepingCounts;
+            for (var i = 0; i < 5000; i++) store[K(100000 + i)] = i;      // inserts: changes after the drop
+            for (var i = Keys - 10; i < Keys; i++) _ = store.Remove(K(i)); // more deletes after the drop
+            ClassicAssert.AreEqual(atDrop, store.BookkeepingCounts);
+            store.Close(view);
+            ClassicAssert.AreEqual((0, 0), store.BookkeepingCounts);
+        }
+
         [Test]
         public void ClosingAnUnreadViewReleasesRetainedMembers()
         {
