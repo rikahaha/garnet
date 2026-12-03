@@ -2,10 +2,10 @@
 """Paper figures for throughput across snapshot checkpoints (cygnus results).
 
 Fig. throughput_timeline: requests/s per 100 ms over a 45 s run with 6 checkpoints (shaded), one panel per configuration;
-  16 clients, 50% ZINCRBY / 50% ZSCORE, 20 sorted sets x 1M members (results_cygnus_churn, readpct 50).
+  16 clients, 50% ZINCRBY / 50% ZSCORE, 20 sorted sets x 1M members (results_cygnus_churn_v2, readpct 50).
 Fig. throughput_during_ckpt: throughput during each checkpoint (from its start, over max(its duration, 1 s)) as a share of
   the throughput before the first checkpoint, by write share, one panel per client count (16 / 64 / 128); bar = mean of the
-  6 checkpoints, whisker = min..max (results_cygnus_churn, results_cygnus_churn_hi).
+  6 checkpoints, whisker = min..max (results_cygnus_churn_v2).
 
 Writes PDF (fonts embedded as TrueType) and PNG next to this script.
 """
@@ -19,8 +19,8 @@ from matplotlib.lines import Line2D
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DELTA = os.path.join(HERE, "..", "delta")
-CHURN = os.path.join(DELTA, "results_cygnus_churn")
-CHURN_HI = os.path.join(DELTA, "results_cygnus_churn_hi")
+CHURN = os.path.join(DELTA, "results_cygnus_churn_v2")
+CHURN_HI = os.path.join(DELTA, "results_cygnus_churn_v2")
 
 # Baseline is the muted reference (grey, dashed / hatched); the two methods take the first two categorical hues.
 STYLE = {
@@ -128,7 +128,7 @@ def fig_during_ckpt():
         ax.set_xticklabels([f"{w}%" for w in writes])
         ax.set_title(f"{clients} clients", color=INK)
         ax.set_xlabel("Write share")
-        ax.set_ylim(0, 120)
+        ax.set_ylim(0, 130)
         ax.set_yticks([0, 25, 50, 75, 100])
         ax.grid(axis="y", color=GRID, lw=0.5, zorder=0)
     axes[0].set_ylabel("Throughput during checkpoint\n(% of normal)")

@@ -1,18 +1,20 @@
 # 论文用图：吞吐量
 
-由 `make_throughput_figs.py` 生成（`python3 make_throughput_figs.py`），数据来自 `../delta/results_cygnus_churn/` 和
-`../delta/results_cygnus_churn_hi/`（cygnus，GarnetServer `ckpt-delta`，改动列表 + 10% 门槛）。PDF 的字体以 TrueType 嵌入，可直接用于 LaTeX。
+由 `make_throughput_figs.py` 生成（`python3 make_throughput_figs.py`），数据来自 `../delta/results_cygnus_churn_v2/`
+（cygnus，GarnetServer `ckpt-delta` `b103b8d`，修正后版本；改动列表 + 10% 门槛）。PDF 的字体以 TrueType 嵌入，可直接用于 LaTeX。
 配色：原版为灰色参照（斜线 / 虚线作为第二编码，黑白打印也能区分），两种方法用蓝、橙（已通过色盲区分度检查）。
 
 ## throughput_timeline.pdf
 
 建议图注：Throughput over time with six snapshot checkpoints (shaded). 20 sorted sets of 1M members, 16 clients, 50% ZINCRBY /
-50% ZSCORE on uniformly random members; throughput per 100 ms. Unmodified Garnet drops to near zero at every checkpoint; with member
-views throughput stays at the normal level. The dips at 17 s (member views) and 29 s (views + deltas), outside checkpoints, are .NET
-GC pauses.
+50% ZSCORE on uniformly random members; throughput per 100 ms. Unmodified Garnet stalls at every checkpoint while whole sets are
+serialized; with member views throughput stays at the normal level. The remaining drops to zero (member views at 32 s; views + deltas
+at 6.7 s and 39.6 s; unmodified Garnet at 40 s) coincide with .NET GC pauses of the same length.
 
 说明：
-- 每个配置单次运行（`churn_<config>_read50`）。阴影是 trace 中 `ckpt_prepare` 到 `ckpt_flushed` 的区间。
+- 每个配置单次运行（`churn_<config>_read50`，`b103b8d`）。阴影是 trace 中 `ckpt_prepare` 到 `ckpt_flushed` 的区间。
+- 与 GC 记录逐一核对（`*_gc.csv`）：视图 31.7 s 停 270 ms / GC 278 ms；增量 6.7–7.2 s 停 540 ms / GC 551 ms、39.6 s 停 180 ms / GC 190 ms；
+  原版 40.1–41.0 s 停 960 ms / GC 912 ms。原版在 5、12、19 s 的停顿没有对应的 GC，是整体序列化造成的。
 - 增量的第 1 次 checkpoint 写进快照，第 2 次建链（阴影较宽，约 2.5 s），第 3–6 次是差量（几十到几百毫秒，阴影很窄）。
 - checkpoint 内外的尖峰下跌都与 GC 实际暂停吻合（见 `../delta/results_cygnus_listcmp/RESULTS.md`、`../delta/results_cygnus_gc/RESULTS.md`）。
 
