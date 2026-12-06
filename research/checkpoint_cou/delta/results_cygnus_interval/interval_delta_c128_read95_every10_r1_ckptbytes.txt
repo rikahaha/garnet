@@ -1,0 +1,3 @@
+cpr-checkpoints 8704
+index-checkpoints 67110400
+sortedset-members 466402357

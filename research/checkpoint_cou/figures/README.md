@@ -40,3 +40,10 @@ checkpoints; whiskers: minimum to maximum. Each checkpoint is measured from its 
   `gc_tables.py` 的表格固定用 BGSAVE 之后 2 秒作窗口，所以两者对原版的数字不同。
 - 当前版和 GC 改动前的差别在单次测量的波动范围内。几个版本都会出现吞吐量掉到 0 的 100 ms 窗口，对应 .NET GC 停顿，
   原因见 `../CHANGES_SUMMARY.md` 4.7 节。
+
+## interval_throughput（2026-12-06，`make_interval_fig.py`，数据 `../delta/results_cygnus_interval`）
+
+整体吞吐量随 checkpoint 间隔的变化。128 个连接，20 个集合 × 100 万成员，每次跑 100 秒。2 秒和 6 秒各做一次预热 checkpoint，
+之后每隔 5 / 10 / 30 秒做一次（"none" 表示预热后不再做），统计 12～100 秒的平均吞吐量。每个点只跑一次。
+写 5% 时，增量在所有间隔下都和不做 checkpoint 一样，原版在每 5 秒时掉 15%。写 50% 时，增量不做 checkpoint 的吞吐量本身就比原版低约 4%，
+只有每 5 秒做一次时才超过原版。

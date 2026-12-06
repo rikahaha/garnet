@@ -252,6 +252,52 @@ def listcmp(out):
                     print(f"  WARNING {name}: set sizes at the end {sorted(sizes)}", flush=True)
 
 
+def interval(out):
+    """Whole-run throughput vs checkpoint interval: 128 clients (INTERVAL_CLIENTS), uniform, write share 100 - INTERVAL_READPCT.
+    Two warm-up checkpoints at 2 s and 6 s (after loading, delta first writes every set inline, then full chain files), then
+    one every INTERVAL_LIST seconds (default 5 10 30; 0 = none after the warm-up) from 12 s to the end of the 100 s run.
+    Throughput is measured over 12 s .. 100 s. One run per point (REPS repetitions)."""
+    run = os.path.join(HERE, "../throughput/throughput_run.py")
+    run_s, measure_from = 100, 12
+    clients = os.environ.get("INTERVAL_CLIENTS", "128")
+    rows = []
+    for rep in range(1, REPS + 1):
+        for readpct in os.environ.get("INTERVAL_READPCT", "95 50").split():
+            for every in os.environ.get("INTERVAL_LIST", "0 5 10 30").split():
+                for config in os.environ.get("INTERVAL_CONFIGS", "baseline delta").split():
+                    every_s = int(every)
+                    saves = [2, 6] + (list(range(measure_from, run_s - 1, every_s)) if every_s else [])
+                    name = f"{out}/interval_{config}_c{clients}_read{readpct}_every{every}_r{rep}"
+                    env = {**os.environ, **CONFIGS[config], "MEM": MEM}
+                    args = ["members=1000000", "sets=20", f"clients={clients}", "pipeline=1", f"readpct={readpct}", f"run={run_s}",
+                            "saveat=" + ",".join(map(str, saves))]
+                    subprocess.run([sys.executable, "-I", run, name, *args], env=env, check=True, stderr=subprocess.DEVNULL)
+                    d = json.load(open(f"{name}.json"))
+                    tl, step = d["timeline"], d["timelineMs"]
+                    a, b = int(measure_from * 1000 / step), int(run_s * 1000 / step)
+                    kops = sum(tl[a:b]) / ((b - a) * step / 1000) / 1e3
+                    marks = [(int(r["unix_ms"]), r["kind"]) for r in csv.DictReader(open(f"{name}_trace.csv"))
+                             if r["kind"] in ("ckpt_prepare", "ckpt_flushed")] if os.path.exists(f"{name}_trace.csv") else []
+                    lo = d["startUnixMs"] + measure_from * 1000
+                    busy, start, n = 0, None, 0
+                    for t, k in marks:
+                        if k == "ckpt_prepare":
+                            start = t
+                        elif start is not None:
+                            if start >= lo:
+                                busy, n = busy + (t - start), n + 1
+                            start = None
+                    sizes = {int(l.split()[1]) for l in open(f"{name}_sizes.txt")}
+                    if sizes != {1000000}:
+                        print(f"  WARNING {name}: set sizes at the end {sorted(sizes)}", flush=True)
+                    rows.append((config, clients, readpct, every, rep, kops, n, busy / 1000))
+                    print(f"interval {config:8s} c{clients} write {100 - int(readpct)}% every {every:>2}s r{rep}: {kops:7.0f} kops/s "
+                          f"({n} checkpoints, {busy / 1000:.1f} s of {run_s - measure_from} s in checkpoint)", flush=True)
+    with open(f"{out}/interval.csv", "w") as f:
+        f.write("config,clients,readpct,every_s,rep,kops,checkpoints,ckpt_s\n")
+        f.writelines(",".join(map(str, r)) + "\n" for r in rows)
+
+
 def churn(out):
     """Checkpoint cost vs the share of members changed between checkpoints: CHURN_CLIENTS clients (default 16), uniform,
     6 checkpoints 7 s apart; the write share (100 - readpct) sets how many members change. One run per point.
@@ -357,5 +403,5 @@ if __name__ == "__main__":
     os.makedirs(out, exist_ok=True)
     for what in sys.argv[2:] or ["zaddrem", "savetime", "rounds", "scaling"]:
         {"zaddrem": zaddrem, "scaling": scaling, "savetime": savetime, "rounds": rounds, "listcmp": listcmp, "churn": churn,
-         "recovery": recovery}[what](out)
+         "recovery": recovery, "interval": interval}[what](out)
     shutil.rmtree(os.path.join(out, "work"), ignore_errors=True)

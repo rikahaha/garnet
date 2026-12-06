@@ -121,8 +121,13 @@ static class Program
             var wait = at - (Stopwatch.GetTimestamp() - t0) / (double)Stopwatch.Frequency;
             if (wait > 0) Thread.Sleep(TimeSpan.FromSeconds(wait));
             saves.Add((Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency);
-            ctl.Begin(1).Bulk("BGSAVE").Flush();
-            ctl.SkipReply();
+            // A BGSAVE while the previous checkpoint is still running is refused: retry until it is taken.
+            while (true)
+            {
+                ctl.Begin(1).Bulk("BGSAVE").Flush();
+                try { ctl.SkipReply(); break; }
+                catch (InvalidOperationException e) when (e.Message.Contains("in progress")) { Thread.Sleep(50); }
+            }
         }
         foreach (var t in workers) t.Join();
 
