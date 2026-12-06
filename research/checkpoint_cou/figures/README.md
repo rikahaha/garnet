@@ -29,3 +29,14 @@ checkpoints; whiskers: minimum to maximum. Each checkpoint is measured from its 
   实际时长算的比例不完全相同（原版的值偏高，因为窗口包含了 checkpoint 结束后的恢复部分）。
 - 每个点单次运行（6 次 checkpoint）。
 - 64 / 128 个连接、写比例较高时，增量和视图偶尔低于 80%，对应 GC 暂停。
+
+## gc2_*（2026-12-06，`make_gc2_figs.py`，数据 `../delta/results_cygnus_gc2`）
+
+四种方式：原版、成员视图、增量（GC 改动前，`730b346`）、增量（当前）；每种设置只跑一次。
+
+- `gc2_throughput_timeline`：128 个连接、写 50% 时，每 100 ms 的吞吐量；灰色区域是 checkpoint 进行中。
+- `gc2_throughput_during_ckpt`：checkpoint 期间的吞吐量占平时的比例。按 16 / 128 个连接、写 5% / 50% 分组；
+  柱高是 6 次 checkpoint 的平均值，竖线是最小到最大。统计窗口是每次 checkpoint 的实际时长，不足 1 秒按 1 秒算。
+  `gc_tables.py` 的表格固定用 BGSAVE 之后 2 秒作窗口，所以两者对原版的数字不同。
+- 当前版和 GC 改动前的差别在单次测量的波动范围内。几个版本都会出现吞吐量掉到 0 的 100 ms 窗口，对应 .NET GC 停顿，
+  原因见 `../CHANGES_SUMMARY.md` 4.7 节。
