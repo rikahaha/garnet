@@ -9,7 +9,7 @@ GarnetServer `ckpt-delta` `2cc2be9`（与 16 个连接那轮相同：改动列�
 
 ## 64 个连接
 
-#### 平时吞吐量（第一次 checkpoint 前，K ops/s）
+#### 平时吞吐量（第一次 BGSAVE 前，加上最后一次 checkpoint 结束 1 秒后到压测结束；K ops/s）
 
 | 写的比例 | 两次 checkpoint 之间改动的成员 | 原版 | 视图 + 池化 | 增量（改动列表） |
 | --- | --- | --- | --- | --- |
@@ -51,7 +51,7 @@ GarnetServer `ckpt-delta` `2cc2be9`（与 16 个连接那轮相同：改动列�
 
 ## 128 个连接
 
-#### 平时吞吐量（第一次 checkpoint 前，K ops/s）
+#### 平时吞吐量（第一次 BGSAVE 前，加上最后一次 checkpoint 结束 1 秒后到压测结束；K ops/s）
 
 | 写的比例 | 两次 checkpoint 之间改动的成员 | 原版 | 视图 + 池化 | 增量（改动列表） |
 | --- | --- | --- | --- | --- |

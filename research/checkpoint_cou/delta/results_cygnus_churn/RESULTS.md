@@ -7,7 +7,7 @@ server NUMA 1 / client NUMA 0，`-m 32g` 缓存模式。20 × 100 万成员，16
 "两次 checkpoint 之间改动的成员"取 delta 配置第 3–6 次差量的平均（delta trace 的 changed 列）。增量的第 1 次 checkpoint 全部成员算作新加入，
 内联写进快照；第 2 次写侧存储全量建链；第 3–6 次写差量（改动超过 10% 的写 100% 那一点全部内联）。
 
-### 平时吞吐量（第一次 checkpoint 前，K ops/s）
+### 平时吞吐量（第一次 BGSAVE 前，加上最后一次 checkpoint 结束 1 秒后到压测结束；K ops/s）
 
 | 写的比例 | 两次 checkpoint 之间改动的成员 | 原版 | 视图 + 池化 | 增量（改动列表） |
 | --- | --- | --- | --- | --- |

@@ -36,7 +36,7 @@ def changed(read):
     return f"{sum(int(r['changed']) for r in rows) / len(rows) / 1e4:.2f}%" if rows else "—（全部走快照）"
 
 
-print("### 平时吞吐量（第一次 checkpoint 前，K ops/s）\n")
+print("### 平时吞吐量（第一次 BGSAVE 前，加上最后一次 checkpoint 结束 1 秒后到压测结束；K ops/s）\n")
 print("| 写的比例 | 两次 checkpoint 之间改动的成员 | " + " | ".join(names[c] for c in cfgs) + " |")
 print("| --- | --- | " + " | ".join("---" for _ in cfgs) + " |")
 for r in reads:

@@ -11,7 +11,7 @@ server NUMA 1 / client NUMA 0。所有运行结束时集合大小正常（无 WA
 
 ## 16 个连接
 
-#### 平时吞吐量（第一次 checkpoint 前，K ops/s）
+#### 平时吞吐量（第一次 BGSAVE 前，加上最后一次 checkpoint 结束 1 秒后到压测结束；K ops/s）
 
 | 写的比例 | 两次 checkpoint 之间改动的成员 | 原版 | 视图 + 池化 | 增量（改动列表） |
 | --- | --- | --- | --- | --- |
@@ -53,7 +53,7 @@ server NUMA 1 / client NUMA 0。所有运行结束时集合大小正常（无 WA
 
 ## 64 个连接
 
-#### 平时吞吐量（第一次 checkpoint 前，K ops/s）
+#### 平时吞吐量（第一次 BGSAVE 前，加上最后一次 checkpoint 结束 1 秒后到压测结束；K ops/s）
 
 | 写的比例 | 两次 checkpoint 之间改动的成员 | 原版 | 视图 + 池化 | 增量（改动列表） |
 | --- | --- | --- | --- | --- |
@@ -95,7 +95,7 @@ server NUMA 1 / client NUMA 0。所有运行结束时集合大小正常（无 WA
 
 ## 128 个连接
 
-#### 平时吞吐量（第一次 checkpoint 前，K ops/s）
+#### 平时吞吐量（第一次 BGSAVE 前，加上最后一次 checkpoint 结束 1 秒后到压测结束；K ops/s）
 
 | 写的比例 | 两次 checkpoint 之间改动的成员 | 原版 | 视图 + 池化 | 增量（改动列表） |
 | --- | --- | --- | --- | --- |
