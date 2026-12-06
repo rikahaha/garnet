@@ -88,18 +88,41 @@ def side_files():
     return total, per_store
 
 
+def bgsave_and_wait(timeout=120.0):
+    """BGSAVE once no checkpoint is in flight, then wait until it completed (LASTSAVE moves; it has 1 s resolution, so start
+    only after the second of the previous LASTSAVE)."""
+    last = int(command("LASTSAVE").lstrip(b":"))
+    while int(time.time()) <= last:
+        time.sleep(0.05)
+    deadline = time.time() + timeout
+    while command("BGSAVE").startswith(b"-"):  # e.g. a checkpoint still in progress
+        if time.time() > deadline:
+            raise RuntimeError("BGSAVE refused for too long")
+        time.sleep(0.1)
+    while int(command("LASTSAVE").lstrip(b":")) == last:
+        if time.time() > deadline:
+            raise RuntimeError("checkpoint did not complete")
+        time.sleep(0.05)
+
+
 def run(config, deltas):
     shutil.rmtree(WORK, ignore_errors=True)
     os.makedirs(WORK)
     env = CONFIGS[config]
     p, _ = start(env, recover=False)
     try:
+        # The checkpoints are issued from here, not by the benchmark: each one starts only after the previous one completed
+        # (a BGSAVE while one is in flight is refused), so the last checkpoint's chains always have `deltas` deltas.
         saves = [1 + 3 * i for i in range(deltas + 1)]
-        subprocess.run([*bench_cmd(), f"port={PORT}", f"sets={SETS}", f"members={MEMBERS}", "clients=16", "pipeline=1", "readpct=50",
-                        f"run={saves[-1] + 3}", "saveat=" + ",".join(map(str, saves))],
-                       stdout=subprocess.DEVNULL, check=True, env={**os.environ, "DOTNET_ROOT": "/usr/local/share/dotnet"})
-        # The last checkpoint must have completed: LASTSAVE moves at each one; wait a little for the last.
-        time.sleep(1.0)
+        bench = subprocess.Popen([*bench_cmd(), f"port={PORT}", f"sets={SETS}", f"members={MEMBERS}", "clients=16", "pipeline=1",
+                                  "readpct=50", f"run={saves[-1] + 3}", "saveat="],
+                                 stdout=subprocess.DEVNULL, env={**os.environ, "DOTNET_ROOT": "/usr/local/share/dotnet"})
+        t0 = time.time() + 0.5  # the benchmark starts its clock after connecting
+        for at in saves:
+            time.sleep(max(0.0, t0 + at - time.time()))
+            bgsave_and_wait()
+        if bench.wait() != 0:
+            raise RuntimeError(f"benchmark exited with {bench.returncode}")
     finally:
         kill(p)
     p, secs = start(env, recover=True)

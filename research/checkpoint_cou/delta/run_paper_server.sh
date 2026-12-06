@@ -5,7 +5,7 @@ set -e
 cd "$(dirname "$0")"
 export GARNET_BIN=$PWD/garnet-bin/GarnetServer BENCH_BIN=$PWD/bench-bin/ThroughputBench RB_BIN=$PWD/rb-bin/Resp.benchmark
 export GARNET_NUMA="numactl --cpunodebind=1 --membind=1" CLIENT_NUMA="numactl --cpunodebind=0 --membind=0"
-export MEM=32g REPS=2
+export MEM=32g REPS=${REPS:-2}
 export CHURN_CLIENTS=${CHURN_CLIENTS:-16}
 # Optional earlier server build for before/after comparisons (churn config delta_prev).
 [ -x "$PWD/garnet-bin-prev/GarnetServer" ] && export GARNET_BIN_PREV=$PWD/garnet-bin-prev/GarnetServer
