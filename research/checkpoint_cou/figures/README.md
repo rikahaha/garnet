@@ -47,3 +47,15 @@ checkpoints; whiskers: minimum to maximum. Each checkpoint is measured from its 
 之后每隔 5 / 10 / 30 秒做一次（"none" 表示预热后不再做），统计 12～100 秒的平均吞吐量。每个点只跑一次。
 写 5% 时，增量在所有间隔下都和不做 checkpoint 一样，原版在每 5 秒时掉 15%。写 50% 时，增量不做 checkpoint 的吞吐量本身就比原版低约 4%，
 只有每 5 秒做一次时才超过原版。
+
+## paper1_*（2026-12-10，`make_paper1_figs.py`，数据 `../throughput/results_cygnus`）
+
+第一篇论文（视图 + 池化）用。三种配置：原版、只开视图、视图 + 池化。20 个集合 × 10 万或 100 万成员，16 个连接，读写各半，
+每次跑 20 秒，在 5 秒和 12 秒各做一次 checkpoint，每种配置跑 3 次（共 6 次 checkpoint）。服务器没有跑满。
+
+- `paper1_timeline`：100 万成员时每 100 ms 的吞吐量（每种配置取第 1 次运行）；灰色区域是 checkpoint。
+  原版在 18.7 秒、视图在 16.7 秒的下降不在 checkpoint 期间，是 .NET GC 停顿。
+- `paper1_during_ckpt`：checkpoint 期间的吞吐量占平时的比例。柱高是 6 次的平均，竖线是最小到最大。
+- `paper1_latency`：checkpoint 期间的 p99.9 和最大延迟（对数坐标）；每个点是一次 checkpoint，横线是中位数。
+  100 万成员时原版的 p99.9 只有约 0.4 ms：16 个连接每个只被挡一次，被挡的请求数太少，到不了 0.1%。这种停顿要看最大延迟。
+  最大延迟里也混有和 checkpoint 无关的 GC 停顿（三种配置都有，最长约 0.1～0.4 秒）。
