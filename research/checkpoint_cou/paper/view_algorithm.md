@@ -171,6 +171,8 @@ One sorted set `S` with four members. A checkpoint v → v+1 starts at t0. The s
 **B = 2** (128 in the implementation). Notation: `m:score`, ids in brackets.
 
 Figure: `figures/running_example.pdf` (made by `figures/make_running_example.py`) draws the member chain at t1, t2–t4, t5, t6–t7 and t8.
+`figures/running_example_compare.pdf` (`make_running_example_compare.py`) puts the same requests on two timelines side by
+side, Garnet and snapshot views: one row per request (waiting / executing) plus the snapshot writer. The time axis is schematic.
 
 Initial state (version v): `a:1 [1]`, `b:2 [2]`, `c:3 [3]`, `d:4 [4]`, `lastId = 4`. The snapshot must contain exactly
 `{a:1, b:2, c:3, d:4}`.
