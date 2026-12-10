@@ -1,0 +1,210 @@
+% Snapshot views: algorithms (Garnet vs. ours, side by side) and the running example.
+% Paper-ready fragments; the preamble below makes the file compile on its own (pdflatex). Copy the parts between
+% "BEGIN FRAGMENT" and "END FRAGMENT" into the paper; the paper needs the same packages and macros.
+\documentclass[10pt]{article}
+\usepackage[margin=0.8in]{geometry}
+\usepackage{algorithm}
+\usepackage[noend]{algpseudocode}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{amsmath,amssymb}
+
+% ---- macros ------------------------------------------------------------------------------------------------------
+\definecolor{newline}{HTML}{2A78D6}
+\definecolor{oldline}{HTML}{8A8A8A}
+\newcommand{\New}[1]{\textcolor{newline}{#1}}                  % a line our design adds or changes
+\newcommand{\Cost}[1]{\hfill{\footnotesize\textcolor{oldline}{#1}}}
+\algnewcommand{\LineComment}[1]{\State \(\triangleright\) {\footnotesize #1}}
+\newcommand{\phase}[1]{\textsc{#1}}
+\newcommand{\Op}[1]{\textsc{#1}}
+
+\begin{document}
+
+% ============================================================================================ BEGIN FRAGMENT: Alg. 1 / 2
+\begin{figure*}[t]
+\begin{minipage}[t]{0.485\textwidth}
+\begin{algorithm}[H]
+\caption{Garnet: preserve version $v$ by copying}\label{alg:garnet}
+\begin{algorithmic}[1]
+\Procedure{CopyUpdate}{$O$} \Comment{request thread, record lock held}
+  \State $O' \gets$ \Call{ShallowClone}{$O$}  \Comment{shares the member map}
+  \If{checkpoint in progress \textbf{and} $O \in v$}
+    \While{$O.\mathit{phase} = \phase{Serializing}$} wait \EndWhile
+    \If{$O.\mathit{phase} = \phase{Rest}$}
+      \State $O.\mathit{phase} \gets \phase{Serializing}$
+      \State $O.\mathit{bytes} \gets$ \Call{Serialize}{$O$} \Cost{$\Theta(n)$}
+      \State $O.\mathit{phase} \gets \phase{Serialized}$
+    \EndIf
+  \EndIf
+  \State apply the update to $O'$
+\EndProcedure
+\Statex
+\Procedure{Flush}{$O$} \Comment{snapshot writer}
+  \If{$O.\mathit{phase} = \phase{Rest}$}
+    \State $O.\mathit{phase} \gets \phase{Serializing}$
+    \State write \Call{Serialize}{$O$} \Cost{$\Theta(n)$, $O$ held}
+    \State $O.\mathit{phase} \gets \phase{Rest}$
+  \ElsIf{$O.\mathit{phase} = \phase{Serialized}$}
+    \State write $O.\mathit{bytes}$
+  \Else\ wait and retry
+  \EndIf
+\EndProcedure
+\end{algorithmic}
+\end{algorithm}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.485\textwidth}
+\begin{algorithm}[H]
+\caption{Ours: preserve version $v$ with a snapshot view}\label{alg:views}
+\begin{algorithmic}[1]
+\Procedure{CopyUpdate}{$O$} \Comment{request thread, record lock held}
+  \State $O' \gets$ \Call{ShallowClone}{$O$}  \Comment{shares the member store}
+  \If{checkpoint in progress \textbf{and} $O \in v$}
+    \If{$O.\mathit{phase} = \phase{Rest}$ \New{\textbf{and} \Call{OpenView}{$O$}}}
+      \State \New{register $O$ with the checkpoint}
+      \State \New{$O.\mathit{phase} \gets \phase{ViewOpen}$} \Cost{$O(1)$}
+    \ElsIf{\New{$O.\mathit{phase} = \phase{ViewFlushing}$}}
+      \State \New{$O.\mathit{phase} \gets \phase{ViewFlushingSuperseded}$} \Cost{no wait}
+    \EndIf
+  \EndIf
+  \State apply the update to $O'$ \New{\Comment{via \Call{Capture}{}, Alg.~\ref{alg:store}}}
+\EndProcedure
+\Statex
+\Procedure{Flush}{$O$} \Comment{snapshot writer}
+  \If{$O.\mathit{phase} = \phase{Rest}$ \New{\textbf{and} \Call{OpenView}{$O$}}}
+    \State \New{$O.\mathit{phase} \gets \phase{ViewFlushing}$;\ \Call{FlushFromView}{$O$}}
+  \ElsIf{\New{$O.\mathit{phase} = \phase{ViewOpen}$}}
+    \State \New{$O.\mathit{phase} \gets \phase{ViewFlushingSuperseded}$;\ \Call{FlushFromView}{$O$}}
+  \ElsIf{$O.\mathit{phase} = \phase{Serialized}$}
+    \State write $O.\mathit{bytes}$
+  \EndIf
+\EndProcedure
+\Statex
+\Procedure{\New{FlushFromView}}{$O$}
+  \State \New{$b \gets$ header $\Vert$ count $\Vert$ \Call{ReadBatch}{} $\Vert \dots$} \Cost{$\Theta(n)$, in batches}
+  \State \New{\Call{CloseView}{$O$}}
+  \If{\New{$O.\mathit{phase} = \phase{ViewFlushing}$}} \New{$O.\mathit{phase} \gets \phase{Rest}$}
+  \Else\ \New{$O.\mathit{bytes} \gets b$;\ $O.\mathit{phase} \gets \phase{Serialized}$}
+  \EndIf
+  \State write $b$ \Comment{\New{pooled 64\,KB chunks}}
+\EndProcedure
+\end{algorithmic}
+\end{algorithm}
+\end{minipage}
+\end{figure*}
+% ============================================================================================ END FRAGMENT
+
+% ============================================================================================ BEGIN FRAGMENT: Alg. 3
+\begin{algorithm}[t]
+\caption{Member store with snapshot views. A slot $s$ holds key, id, score, old score, links and flags
+\textsc{Live}, \textsc{HasOld}. $\mathit{live}$ maps live keys to slots; slots form one chain in id order.}\label{alg:store}
+\begin{algorithmic}[1]
+\Function{Pending}{$s$} \Comment{in the boundary and not yet read}
+  \State \Return view open \textbf{and} $\mathit{cursor} \ne \bot$ \textbf{and} $\mathit{cursor}.\mathit{id} \le s.\mathit{id} \le \mathit{limit}$
+\EndFunction
+\Statex
+\Procedure{OpenView}{} \Comment{$O(1)$, under the gate}
+  \State $\mathit{limit} \gets \mathit{lastId}$;\ $\mathit{count} \gets |\mathit{live}|$;\ $\mathit{cursor} \gets \mathit{head}$
+\EndProcedure
+\Statex
+\Procedure{Capture}{$s$} \Comment{before any write to $s$}
+  \If{\Call{Pending}{$s$} \textbf{and not} $s.\textsc{HasOld}$}
+    \State $s.\mathit{old} \gets s.\mathit{score}$;\ $s.\textsc{HasOld} \gets$ true
+  \EndIf
+\EndProcedure
+\Statex
+\Procedure{Set}{$k, x$} \Comment{ZADD, ZINCRBY, \dots; writer holds the gate}
+  \If{$k \in \mathit{live}$}
+    \State $s \gets \mathit{live}[k]$;\ \Call{Capture}{$s$};\ $s.\mathit{score} \gets x$
+  \Else
+    \State $s \gets$ new slot;\ $s.\mathit{id} \gets {+}{+}\mathit{lastId}$;\ $s.\mathit{score} \gets x$;\ $s.\textsc{Live} \gets$ true
+    \State append $s$ at the tail;\ $\mathit{live}[k] \gets s$
+  \EndIf
+\EndProcedure
+\Statex
+\Procedure{Remove}{$k$} \Comment{ZREM, \dots; writer holds the gate}
+  \State $s \gets \mathit{live}[k]$;\ \Call{Capture}{$s$};\ delete $\mathit{live}[k]$;\ $s.\textsc{Live} \gets$ false
+  \If{\textbf{not} \Call{Pending}{$s$}} unlink and free $s$ \EndIf \Comment{else keep it for the reader}
+\EndProcedure
+\Statex
+\Function{ReadBatch}{$B$} \Comment{snapshot writer; yields the gate to waiting writers}
+  \State $\mathit{out} \gets [\,]$
+  \While{$\mathit{cursor} \ne \bot$ \textbf{and} $\mathit{cursor}.\mathit{id} \le \mathit{limit}$ \textbf{and} $|\mathit{out}| < B$}
+    \State $s \gets \mathit{cursor}$;\ append $(s.\mathit{key},\ s.\textsc{HasOld}\ ?\ s.\mathit{old} : s.\mathit{score})$ to $\mathit{out}$
+    \State $\mathit{cursor} \gets s.\mathit{next}$;\ $s.\textsc{HasOld} \gets$ false
+    \If{\textbf{not} $s.\textsc{Live}$} unlink and free $s$ \EndIf
+  \EndWhile
+  \If{$\mathit{cursor} \ne \bot$ \textbf{and} $\mathit{cursor}.\mathit{id} > \mathit{limit}$} $\mathit{cursor} \gets \bot$ \EndIf
+  \State \Return $\mathit{out}$
+\EndFunction
+\end{algorithmic}
+\end{algorithm}
+% ============================================================================================ END FRAGMENT
+
+% ============================================================================================ BEGIN FRAGMENT: running example
+\begin{table*}[t]
+\caption{Running example. Set $S$ holds $a{:}1, b{:}2, c{:}3, d{:}4$ (ids 1--4) when checkpoint $v \to v{+}1$ starts at $t_0$.
+The snapshot writer reads batches of $B = 2$. Both designs write the snapshot $\{a{:}1, b{:}2, c{:}3, d{:}4\}$ and end with
+the live set $\{a{:}2, b{:}12, c{:}7, d{:}5, e{:}5\}$; they differ in where the work is done and who waits.}
+\label{tab:example}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}l l X X@{}}
+\toprule
+ & Event & Garnet (Alg.~\ref{alg:garnet}) & Snapshot views (Alg.~\ref{alg:views}, \ref{alg:store}) \\
+\midrule
+$t_1$ & \texttt{ZINCRBY S 10 b} &
+  CopyUpdate serializes all of $S$ under the record lock ($\Theta(n)$; ${\sim}100$\,ms at $n = 10^6$). This request and every
+  request on $S$ that arrives meanwhile wait. Then $b{:}12$. &
+  CopyUpdate opens a view in $O(1)$ (${\sim}2.5\,\mu$s): $\mathit{limit} = 4$, $\mathit{count} = 4$, cursor at $a$.
+  $b$ is pending: $b.\mathit{old} \gets 2$, then $b{:}12$. \\
+$t_2$ & \texttt{ZADD S 5 e} & Waits for $t_1$; then $e{:}5$. & New slot $e$ with id $5 > \mathit{limit}$: outside the view. \\
+$t_3$ & \texttt{ZREM S c} & Waits for $t_1$; then $c$ is removed. &
+  $c$ is pending: $c.\mathit{old} \gets 3$; removed from $\mathit{live}$; the slot stays on the chain. \\
+$t_4$ & \texttt{ZADD S 7 c} & Waits for $t_1$; then $c{:}7$. &
+  $c \notin \mathit{live}$: new slot with id $6$. The old slot of $c$ (old score 3) is untouched. \\
+$t_5$ & writer reads & Writes the bytes saved at $t_1$. &
+  Emits $a{:}1$ and $b{:}2$ (old score) and clears $b$'s flag; cursor at $c$ (id 3). \\
+$t_6$ & \texttt{ZINCRBY S 1 a} & $a{:}2$ & $a$ is behind the cursor: not pending, nothing saved. $a{:}2$. \\
+$t_7$ & \texttt{ZINCRBY S 1 d} & $d{:}5$ & $d$ is pending: $d.\mathit{old} \gets 4$, then $d{:}5$. \\
+$t_8$ & writer reads & --- &
+  Emits $c{:}3$ (removed slot, old score; slot freed) and $d{:}4$. Next id $5 > \mathit{limit}$: done, 4 members $=
+  \mathit{count}$. View closed. \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\begin{table}[t]
+\caption{Cost of preserving version $v$ of a set with $n$ members.}\label{tab:cost}
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}X l l@{}}
+\toprule
+ & Garnet & Snapshot views \\
+\midrule
+Work at the first write (request thread) & $\Theta(n)$, record lock held & $O(1)$ \\
+Requests on $S$ during that work & wait & proceed \\
+Extra work per later write & --- & $O(1)$, at most one score copy \\
+Who reads all $n$ members & request thread & snapshot writer, in batches \\
+Extra memory & copy of $S$ (+ \texttt{ToArray}) & changed / deleted boundary members \\
+Snapshot format, recovery & --- & unchanged \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{../figures/running_example_compare.pdf}
+\caption{The running example as timelines (schematic time axis). Left: Garnet copies $S$ at the first write and the
+requests that arrive meanwhile wait. Right: the view opens in $O(1)$, requests proceed, and the snapshot writer reads the view
+in the background.}\label{fig:example-timeline}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{../figures/running_example.pdf}
+\caption{The member chain of $S$ during the running example: view boundary (ids $\le 4$), cursor, and old scores saved
+by first writes. The writer emits exactly version $v$.}\label{fig:example-chain}
+\end{figure*}
+% ============================================================================================ END FRAGMENT
+
+\end{document}
