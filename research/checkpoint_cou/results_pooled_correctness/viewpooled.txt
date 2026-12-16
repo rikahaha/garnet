@@ -1,0 +1,10 @@
+# correctness_check.py a b c with views + pooling (2026-12-16, local Mac)
+# Server: ckpt-cou-measure dde7add (ckpt-cou algorithm code + GC sampling only), env GARNET_SORTEDSET_MEMBER_CHECKPOINT=1 TSAVORITE_SERIALIZE_POOLED=1.
+# The script's header line prints only the member-checkpoint switch; pooling was set in the environment as above.
+
+TSAVORITE_PRESERIALIZE_THREADS=0 GARNET_SORTEDSET_MEMBER_CHECKPOINT=1
+A (untouched pre-serialized objects, then in-place updates): PASS
+B (writes during checkpoint, 10798 ops, checkpoint + AOF replay): PASS
+  checkpoints taken while ops ran (op index at BGSAVE, at completion): [(38415, 46515), (91679, 97779), (145226, 147026)]; total ops 149026
+  global prefixes consistent with the recovered state: [145226]
+C (checkpoint only, writes through 3 checkpoints, kill -9, recover): PASS

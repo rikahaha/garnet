@@ -28,6 +28,7 @@ for rep in $(seq 1 "$REPS"); do
       delta=0
       case $config in
         baseline)   member=0; pooled=0 ;;
+        pooled)     member=0; pooled=1 ;;
         view)       member=1; pooled=0 ;;
         viewpooled) member=1; pooled=1 ;;
         delta)      member=1; pooled=1; delta=1 ;;

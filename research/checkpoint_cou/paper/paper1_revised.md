@@ -52,7 +52,7 @@ A separate idea is to copy the previously encoded bytes of unchanged members int
 
 ## 5. Evaluation
 
-We report the completed Cygnus runs. Cygnus has two Intel Xeon Gold 5418N sockets (24 cores and 48 hardware threads each), 247 GB of memory, and a PERC H355 SSD. The server runs on NUMA node 1 and the load generator on node 0. Garnet is a self-contained .NET 10 build of commit 9cf889d with a 32 GB log memory limit.
+We report the completed Cygnus runs. Cygnus has two Intel Xeon Gold 5418N sockets (24 cores and 48 hardware threads each), 247 GB of memory, and a PERC H355 SSD. The server runs on NUMA node 1 and the load generator on node 0. Garnet is a self-contained .NET 10 build of commit 9cf889d with an 8 GB log memory limit.
 
 The matched comparison used 20 sorted sets with either 10⁵ or 10⁶ members each and 16 clients. Each client sends one command and waits for the reply (pipeline depth 1). Each command picks a set and an existing member uniformly at random and issues ZSCORE or ZINCRBY with equal probability, so 50% of the requests are writes. Each run lasts 20 s, with BGSAVE at 5 s and 12 s. Each configuration was run three times, yielding six checkpoint windows per configuration and set size. We compare original Garnet, views only, and views + pooling. The last two measure the added effect of pooling with views enabled. Out-of-checkpoint throughput is 431–446 K ops/s in all three configurations. See the matched-run summary.
 
