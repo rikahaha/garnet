@@ -202,6 +202,8 @@ namespace Garnet.server
             this.version = version;
             this.redisProtocolVersion = redisProtocolVersion;
             this.servers = servers;
+            // Research instrumentation only (GARNET_GC_TRACE): GC counts, pause time and allocated bytes every 10 ms.
+            GcTrace.StartIfConfigured();
             this.startupTimestamp = Stopwatch.GetTimestamp();
             this.serverOptions = serverOptions;
             // Share the runtime config table across cloned wrappers (e.g. the AOF copy ctor) so that a
