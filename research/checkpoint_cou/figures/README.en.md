@@ -49,3 +49,18 @@ Overall throughput as a function of the checkpoint interval. 128 connections, 20
 after that, a checkpoint every 5 / 10 / 30 seconds ("none" means no checkpoints after the warm-up). The mean throughput over seconds 12–100 is reported. Each point is a single run.
 With 5% writes, delta at every interval matches the no-checkpoint case, and unmodified Garnet drops by 15% with a 5 s interval. With 50% writes, delta without checkpoints already has about 4% lower throughput than unmodified Garnet,
 and it exceeds unmodified Garnet only when checkpointing every 5 seconds.
+
+## paper1_fourway (2026-12-17, `make_paper1_fourway_fig.py`, data `../throughput/results_cygnus_extra_32g`)
+
+Four-way comparison: unmodified Garnet, pooling only, views only, views + pooling. 20 collections × 1 million members, 16 connections,
+half reads and half writes, 20 s, one checkpoint each at 5 s and 12 s, `-m 32g` (no eviction), 5 runs per configuration (10 checkpoints).
+Build `ckpt-cou-measure` `dde7add` (the ckpt-cou algorithm plus GC sampling).
+
+- (a) Throughput during checkpoints as a share of steady state: bar = mean of 10 checkpoints, dots = individual checkpoints.
+- (b) Checkpoint duration: as above.
+- (c) Peak RSS after the first BGSAVE: bar = mean of 5 runs, dots = runs; the white line with a dark outline is the RSS before the checkpoint.
+- (d) Bytes allocated during the two checkpoints of a run: bar = mean of 5 runs, dots = runs.
+
+With pooling only, whole-set serialization on request threads remains and throughput reaches only 59%; views account for most of the
+throughput gain, and pooling mainly cuts allocation (to about 1/8) and peak memory. Pooling only is drawn dark gray and solid
+("Garnet + pooling"), distinguished from Garnet's white hatched bar by lightness rather than a new hue.

@@ -59,3 +59,16 @@ checkpoints; whiskers: minimum to maximum. Each checkpoint is measured from its 
 - `paper1_latency`：checkpoint 期间的 p99.9 和最大延迟（对数坐标）；每个点是一次 checkpoint，横线是中位数。
   100 万成员时原版的 p99.9 只有约 0.4 ms：16 个连接每个只被挡一次，被挡的请求数太少，到不了 0.1%。这种停顿要看最大延迟。
   最大延迟里也混有和 checkpoint 无关的 GC 停顿（三种配置都有，最长约 0.1～0.4 秒）。
+
+## paper1_fourway（2026-12-17，`make_paper1_fourway_fig.py`，数据 `../throughput/results_cygnus_extra_32g`）
+
+四组对照：原版、只开池化、只开视图、视图 + 池化。20 个集合 × 100 万成员，16 个连接，读写各半，20 秒，5 秒和 12 秒各一次 checkpoint，
+`-m 32g`（没有淘汰），每组 5 轮（10 次 checkpoint）。版本 `ckpt-cou-measure` `dde7add`（ckpt-cou 的算法 + GC 采样）。
+
+- (a) checkpoint 期间吞吐占平时的比例：柱高是 10 次的平均，圆点是每次 checkpoint。
+- (b) checkpoint 时长：同上。
+- (c) 第一次 BGSAVE 之后的峰值 RSS：柱高是 5 轮的平均，圆点是每轮；白色带黑边的横线是 checkpoint 前的 RSS。
+- (d) 一轮两次 checkpoint 期间的分配量：柱高是 5 轮的平均，圆点是每轮。
+
+只开池化时仍有前台整集合序列化，吞吐只到 59%；视图是吞吐提升的主要来源，池化主要减少分配（约 1/8）和峰值内存。
+只开池化用深灰实心表示（"原版 + 池化"），和原版的白底斜线靠明暗区分，没有再加新的色相。
