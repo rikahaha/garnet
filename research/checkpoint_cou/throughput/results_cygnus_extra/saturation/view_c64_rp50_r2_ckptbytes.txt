@@ -1,0 +1,3 @@
+cpr-checkpoints 0
+index-checkpoints 0
+sortedset-members 0
