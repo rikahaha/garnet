@@ -64,3 +64,11 @@ Build `ckpt-cou-measure` `dde7add` (the ckpt-cou algorithm plus GC sampling).
 With pooling only, whole-set serialization on request threads remains and throughput reaches only 59%; views account for most of the
 throughput gain, and pooling mainly cuts allocation (to about 1/8) and peak memory. Pooling only is drawn dark gray and solid
 ("Garnet + pooling"), distinguished from Garnet's white hatched bar by lightness rather than a new hue.
+
+## paper1_fourway_throughput (2026-12-18, `make_paper1_fourway_throughput_fig.py`, same data as paper1_fourway)
+
+- (a) Throughput per 100 ms, mean of 5 runs; the gray spans are each run's checkpoint windows overlaid, so darker gray means more runs were checkpointing at that time.
+- (b) Whole-run throughput over 20 s: dots = runs, black tick = mean, change vs Garnet in parentheses. The x axis does not start at zero (dot plot, not bars).
+
+Whole-run throughput: Garnet 413.7, pooling only 421.2 (+1.8%), views only 429.5 (+3.8%), views + pooling 437.5 (+5.7%) K ops/s.
+This holds for two checkpoints in 20 s; with fewer checkpoints the difference shrinks. Views + pooling is also the most consistent across runs.

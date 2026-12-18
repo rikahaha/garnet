@@ -49,7 +49,7 @@ Sample SD of whole-run throughput: Original 9.0, Pooling only 9.6, View 6.7, Vie
    (about 1/8), and peak RSS falls by about 1.4 GB. The peak RSS of View + Pooling (4.3 GB) is below Original's (4.8 GB).
 3. **Resident cost of views**: RSS before the checkpoint is about 0.8 GB higher (20 × 1 million members, about 40 B per member),
    consistent with the November single-client runs.
-4. **Whole-run throughput**: View + Pooling is 5.8% above Original (437.5 vs 413.7); 5.1% in the 8 GB run. This holds for two
+4. **Whole-run throughput**: View + Pooling is 5.7% above Original (437.5 vs 413.7); 5.1% in the 8 GB run. This holds for two
    checkpoints in 20 s.
 5. **GC pause does not fall in proportion to allocation**: View alone has the most GC pause in checkpoint windows, View + Pooling
    less, and Pooling only varies widely. Allocation falls eightfold but pause only by about half, so the remaining pauses do not come

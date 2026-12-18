@@ -72,3 +72,11 @@ checkpoints; whiskers: minimum to maximum. Each checkpoint is measured from its 
 
 只开池化时仍有前台整集合序列化，吞吐只到 59%；视图是吞吐提升的主要来源，池化主要减少分配（约 1/8）和峰值内存。
 只开池化用深灰实心表示（"原版 + 池化"），和原版的白底斜线靠明暗区分，没有再加新的色相。
+
+## paper1_fourway_throughput（2026-12-18，`make_paper1_fourway_throughput_fig.py`，数据同 paper1_fourway）
+
+- (a) 每 100 ms 的吞吐，5 轮的平均；灰色是每轮的 checkpoint 区间叠在一起，颜色越深表示越多轮在那个时刻做 checkpoint。
+- (b) 20 秒的全程吞吐：圆点是每轮，黑色竖线是平均，括号里是相对原版的变化。横轴不从 0 开始（点图，不是柱状图）。
+
+全程吞吐：原版 413.7、只开池化 421.2（+1.8%）、只开视图 429.5（+3.8%）、视图 + 池化 437.5（+5.7%）K ops/s。
+这是 20 秒做 2 次 checkpoint 这个频率下的结果；checkpoint 越少，差距越小。视图 + 池化各轮之间也最稳定。

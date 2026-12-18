@@ -41,7 +41,7 @@ linux-x64 self-contained 构建。服务器 `numactl --cpunodebind=1 --membind=1
 2. **Pooling 主要减少分配和内存峰值**：checkpoint 期间的分配量从约 3.3 GB 降到约 0.4 GB（约 1/8），峰值 RSS 少约 1.4 GB。
    View + Pooling 的峰值 RSS（4.3 GB）低于 Original（4.8 GB）。
 3. **视图的常驻内存代价**：checkpoint 前 RSS 多约 0.8 GB（20 × 100 万成员，约每成员 40 B），和 11 月单客户端实验一致。
-4. **全程吞吐**：View + Pooling 比 Original 高 5.8%（437.5 vs 413.7），8 GB 那组是 5.1%。这是"20 秒 2 次 checkpoint"这个频率下的结果。
+4. **全程吞吐**：View + Pooling 比 Original 高 5.7%（437.5 vs 413.7），8 GB 那组是 5.1%。这是"20 秒 2 次 checkpoint"这个频率下的结果。
 5. **GC 暂停总量并没有按分配量的比例下降**：只开 View 时 checkpoint 期间的 GC 暂停最多，View + Pooling 次之，Pooling only 的差异很大。
    分配少了 8 倍，但暂停只少了约一半，说明剩下的暂停不只来自序列化缓冲区。
 
