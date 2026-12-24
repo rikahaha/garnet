@@ -72,3 +72,17 @@ throughput gain, and pooling mainly cuts allocation (to about 1/8) and peak memo
 
 Whole-run throughput: Garnet 413.7, pooling only 421.2 (+1.8%), views only 429.5 (+3.8%), views + pooling 437.5 (+5.7%) K ops/s.
 This holds for two checkpoints in 20 s; with fewer checkpoints the difference shrinks. Views + pooling is also the most consistent across runs.
+
+## paper1_readheavy (2026-12-24, `make_paper1_readheavy_fig.py`, data: `throughput/results_cygnus_readheavy`)
+
+Read-heavy workload: 20 x 10^6 members, 1% or 5% writes (ZINCRBY), the rest ZSCORE; 45 s per run with BGSAVE every 7 s from 5 s (6 checkpoints), `-m 32g`, 5 runs per cell.
+Three runs in which a checkpoint stalled on disk I/O for 50–457 s are left out (see RESULTS.md in that directory).
+
+- (a) 1% writes, 64 clients: throughput per 100 ms (mean of 5 runs), checkpoint windows in gray. Garnet drops to near zero at every checkpoint; views + pooling is barely affected.
+- (b) Throughput during each checkpoint as % of the run's normal throughput. Dots = checkpoints (6 per run), black tick = mean, numbers on top = "Garnet → views + pooling".
+- (c) Whole-run throughput relative to the mean of Garnet in the same cell: dots = runs, black tick = mean. +13.6–15.7% at 1% writes, +6.3–13.4% at 5% writes.
+
+## paper1_readheavy_ablation (2026-12-24, same data, 128 clients)
+
+- (a) Throughput during checkpoints: Garnet 42/57%, pooling only 60/75%, views only 94/90%, views + pooling 96/96% (1% / 5% writes).
+- (b) Checkpoint duration: views only is the longest (2.3–2.4 s); adding pooling brings it to 1.6 s, close to Garnet (1.4–1.5 s).

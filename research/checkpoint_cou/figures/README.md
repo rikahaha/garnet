@@ -80,3 +80,17 @@ checkpoints; whiskers: minimum to maximum. Each checkpoint is measured from its 
 
 全程吞吐：原版 413.7、只开池化 421.2（+1.8%）、只开视图 429.5（+3.8%）、视图 + 池化 437.5（+5.7%）K ops/s。
 这是 20 秒做 2 次 checkpoint 这个频率下的结果；checkpoint 越少，差距越小。视图 + 池化各轮之间也最稳定。
+
+## paper1_readheavy（2026-12-24，`make_paper1_readheavy_fig.py`，数据：`throughput/results_cygnus_readheavy`）
+
+读多写少负载：2000 万成员，写（ZINCRBY）占 1% 或 5%，其余是 ZSCORE；每轮 45 秒，从第 5 秒起每 7 秒一次 BGSAVE（共 6 次），`-m 32g`，每格 5 轮。
+剔除了 3 轮 checkpoint 因磁盘 I/O 卡住 50–457 秒的运行（见该目录的 RESULTS.md）。
+
+- (a) 写 1%、64 个客户端，每 100 ms 的吞吐（5 轮平均），灰色是 checkpoint 区间。原版每次 checkpoint 掉到接近 0，视图 + 池化基本不受影响。
+- (b) 每次 checkpoint 期间的吞吐，占该轮平常吞吐的百分比。圆点是每次 checkpoint（每轮 6 次），黑线是平均，上方数字是"原版 → 视图 + 池化"。
+- (c) 全程吞吐相对同一格原版平均的变化：圆点是每轮，黑线是平均。写 1% 时 +13.6–15.7%，写 5% 时 +6.3–13.4%。
+
+## paper1_readheavy_ablation（2026-12-24，同上，128 个客户端）
+
+- (a) checkpoint 期间的吞吐：原版 42/57%，只开池化 60/75%，只开视图 94/90%，视图 + 池化 96/96%（写 1% / 5%）。
+- (b) checkpoint 时长：只开视图最长（2.3–2.4 秒），加上池化后缩短到 1.6 秒，和原版（1.4–1.5 秒）接近。
