@@ -103,3 +103,9 @@ checkpoints; whiskers: minimum to maximum. Each checkpoint is measured from its 
 
 全程吞吐（写 1%）：原版 1.56、只开池化 1.62（+3.8%）、只开视图 1.66（+6.3%）、视图 + 池化 1.78（+13.6%）M ops/s。
 写 5% 时只开池化（−2.2%）和只开视图（+1.0%）的平均被 × 那一轮拉低；去掉 × 的轮次后分别约为 +2.7% 和 +4.7%，视图 + 池化约 +6.9%。
+
+## paper1_readheavy_scaling（2026-12-24，`make_paper1_readheavy_scaling_fig.py`，数据：`throughput/results_cygnus_readheavy/main`）
+
+横轴是客户端数（log2 刻度），原版 vs 视图 + 池化。左列写 1%，右列写 5%。目前只有 16、64、128 三个点；`main/` 里加入其他客户端数的运行后，重跑脚本就会自动出现。
+- 上：45 秒（6 次 checkpoint）的全程吞吐，误差线是各轮的最小–最大值，上方是视图 + 池化相对原版的提升。
+- 下：checkpoint 期间的吞吐占平常的百分比（所有 checkpoint 的平均），误差线是各次 checkpoint 的最小–最大值。

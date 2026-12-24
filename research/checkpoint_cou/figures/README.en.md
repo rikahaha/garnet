@@ -95,3 +95,9 @@ Three runs in which a checkpoint stalled on disk I/O for 50–457 s are left out
 
 Whole-run throughput at 1% writes: Garnet 1.56, pooling only 1.62 (+3.8%), views only 1.66 (+6.3%), views + pooling 1.78 (+13.6%) M ops/s.
 At 5% writes the means of pooling only (−2.2%) and views only (+1.0%) are pulled down by the × run; without the × runs they are about +2.7% and +4.7%, and views + pooling about +6.9%.
+
+## paper1_readheavy_scaling (2026-12-24, `make_paper1_readheavy_scaling_fig.py`, data: `throughput/results_cygnus_readheavy/main`)
+
+x axis: clients (log2 scale); Garnet vs views + pooling; left column 1% writes, right column 5% writes. Only 16, 64 and 128 clients so far; other client counts added to `main/` appear when the script is rerun.
+- Top: whole-run throughput over 45 s (6 checkpoints), error bars = min–max over runs, label = gain of views + pooling vs Garnet.
+- Bottom: throughput during checkpoints as % of normal (mean over all checkpoints), error bars = min–max over checkpoints.
