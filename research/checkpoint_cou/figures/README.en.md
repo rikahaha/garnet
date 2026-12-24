@@ -86,3 +86,12 @@ Three runs in which a checkpoint stalled on disk I/O for 50–457 s are left out
 
 - (a) Throughput during checkpoints: Garnet 42/57%, pooling only 60/75%, views only 94/90%, views + pooling 96/96% (1% / 5% writes).
 - (b) Checkpoint duration: views only is the longest (2.3–2.4 s); adding pooling brings it to 1.6 s, close to Garnet (1.4–1.5 s).
+
+## paper1_readheavy_throughput (2026-12-24, `make_paper1_readheavy_throughput_fig.py`, same data, 128 clients)
+
+- (a) Throughput per 100 ms of the four configurations at 1% writes (mean over each configuration's runs), checkpoint windows in gray.
+- (b) Whole-run throughput over 45 s (M ops/s): dots = runs, black tick = mean, mean and change vs Garnet on the right. × marks a run that overlapped other users' load above 10 cores (kept in the mean, as in RESULTS.md).
+  The x axis does not start at zero (dot plot, not bars).
+
+Whole-run throughput at 1% writes: Garnet 1.56, pooling only 1.62 (+3.8%), views only 1.66 (+6.3%), views + pooling 1.78 (+13.6%) M ops/s.
+At 5% writes the means of pooling only (−2.2%) and views only (+1.0%) are pulled down by the × run; without the × runs they are about +2.7% and +4.7%, and views + pooling about +6.9%.
