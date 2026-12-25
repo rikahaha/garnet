@@ -106,6 +106,7 @@ checkpoints; whiskers: minimum to maximum. Each checkpoint is measured from its 
 
 ## paper1_readheavy_scaling（2026-12-24，`make_paper1_readheavy_scaling_fig.py`，数据：`throughput/results_cygnus_readheavy/main`）
 
-横轴是客户端数（log2 刻度），原版 vs 视图 + 池化。左列写 1%，右列写 5%。目前只有 16、64、128 三个点；`main/` 里加入其他客户端数的运行后，重跑脚本就会自动出现。
-- 上：45 秒（6 次 checkpoint）的全程吞吐，误差线是各轮的最小–最大值，上方是视图 + 池化相对原版的提升。
+横轴是客户端数（log2 刻度），原版 vs 视图 + 池化。左列写 1%，右列写 5%。客户端 1、4、8、32 的数据来自 `throughput/results_cygnus_readheavy_scaling`（2026-12-24 补跑，设置相同），16、64、128 来自 `results_cygnus_readheavy`。
+- 上：45 秒（6 次 checkpoint）的全程吞吐，误差线是各轮的最小–最大值。
+- 中：视图 + 池化相对原版的全程吞吐提升（两者平均之比）。写 1% 时各客户端数都在 12.5–15.7%；写 5% 时 6.3–14.3%，客户端少时更高。
 - 下：checkpoint 期间的吞吐占平常的百分比（所有 checkpoint 的平均），误差线是各次 checkpoint 的最小–最大值。

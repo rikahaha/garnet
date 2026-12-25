@@ -98,6 +98,7 @@ At 5% writes the means of pooling only (−2.2%) and views only (+1.0%) are pull
 
 ## paper1_readheavy_scaling (2026-12-24, `make_paper1_readheavy_scaling_fig.py`, data: `throughput/results_cygnus_readheavy/main`)
 
-x axis: clients (log2 scale); Garnet vs views + pooling; left column 1% writes, right column 5% writes. Only 16, 64 and 128 clients so far; other client counts added to `main/` appear when the script is rerun.
-- Top: whole-run throughput over 45 s (6 checkpoints), error bars = min–max over runs, label = gain of views + pooling vs Garnet.
+x axis: clients (log2 scale); Garnet vs views + pooling; left column 1% writes, right column 5% writes. 1, 4, 8 and 32 clients come from `throughput/results_cygnus_readheavy_scaling` (added on 2026-12-24, same settings); 16, 64 and 128 from `results_cygnus_readheavy`.
+- Top: whole-run throughput over 45 s (6 checkpoints), error bars = min–max over runs.
+- Middle: whole-run gain of views + pooling over Garnet (ratio of the means). 12.5–15.7% at every client count with 1% writes; 6.3–14.3% with 5% writes, higher with few clients.
 - Bottom: throughput during checkpoints as % of normal (mean over all checkpoints), error bars = min–max over checkpoints.

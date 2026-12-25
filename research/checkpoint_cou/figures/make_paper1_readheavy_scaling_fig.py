@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Paper 1 read-heavy scaling: throughput against the number of clients, Garnet vs views + pooling, from
-throughput/results_cygnus_readheavy/main (every client count found there is plotted, so new counts appear when their runs are
-added). Disk-stall runs in make_paper1_readheavy_fig.DROP are left out.
+throughput/results_cygnus_readheavy/main (16, 64, 128 clients) and throughput/results_cygnus_readheavy_scaling/main (1, 4, 8,
+32 clients; same build, workload and settings, run on 2026-12-24). Every client count found in these directories is plotted.
+Disk-stall runs in make_paper1_readheavy_fig.DROP are left out.
 
 paper1_readheavy_scaling (columns: 1% and 5% writes)
-  top:    whole-run throughput (completed commands / 45 s, 6 checkpoints): mean, error bar = min-max over runs,
-          label = change of views + pooling vs Garnet;
+  top:    whole-run throughput (completed commands / 45 s, 6 checkpoints): mean, error bar = min-max over runs;
+  middle: whole-run gain of views + pooling over Garnet (ratio of the means, %);
   bottom: throughput during checkpoints as % of the run's normal throughput (mean over all checkpoint windows),
           error bar = min-max over windows.
 x axis: clients, log2 scale.
@@ -19,21 +20,32 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 
-from make_paper1_readheavy_fig import HERE, INK, QUIET, GRID, STYLE, RESULTS, runs, whole, windows
+from make_paper1_readheavy_fig import HERE, INK, QUIET, GRID, STYLE, RESULTS, DROP, ta, whole, windows
+
+DIRS = [os.path.join(RESULTS, "main"), os.path.join(RESULTS + "_scaling", "main")]
+
+
+def runs(cfg, c, rp):
+    out = []
+    for d in DIRS:
+        for p in sorted(glob.glob(os.path.join(d, f"{cfg}_c{c}_rp{rp}_r*.json"))):
+            if os.path.basename(p)[:-5] not in DROP:
+                out.append(ta.load(p[:-5]))
+    return out
 
 CONFIGS = ("baseline", "viewpooled")
 READPCT = (99, 95)
 
 
 def clients():
-    found = {int(re.search(r"_c(\d+)_", p)[1]) for p in glob.glob(os.path.join(RESULTS, "main", "*.json"))}
+    found = {int(re.search(r"_c(\d+)_", p)[1]) for d in DIRS for p in glob.glob(os.path.join(d, "*.json"))}
     return sorted(found)
 
 
 def series(cfg, rp, cs):
     thr, ret = [], []
     for c in cs:
-        rs = runs("main", cfg, c, rp)
+        rs = runs(cfg, c, rp)
         w = [whole(r) for r in rs]  # K ops/s
         k = [x[0] for r in rs for x in windows(r)]
         thr.append((statistics.mean(w), min(w), max(w), len(rs)))
@@ -51,23 +63,34 @@ def line(ax, cs, pts, cfg):
 
 def main():
     cs = clients()
-    fig, axes = plt.subplots(2, 2, figsize=(7.0, 4.4), sharex=True,
-                             gridspec_kw=dict(hspace=0.3, wspace=0.25, height_ratios=[1.15, 1]))
+    fig, axes = plt.subplots(3, 2, figsize=(7.0, 5.6), sharex=True,
+                             gridspec_kw=dict(hspace=0.32, wspace=0.25, height_ratios=[1.2, 0.75, 1]))
     for col, rp in enumerate(READPCT):
         data = {cfg: series(cfg, rp, cs) for cfg in CONFIGS}
         ax = axes[0, col]
         for cfg in CONFIGS:
             line(ax, cs, data[cfg][0], cfg)
-        for i, c in enumerate(cs):
-            b, v = data["baseline"][0][i][0], data["viewpooled"][0][i]
-            ax.text(c, v[2] + 90, f"{100 * (v[0] / b - 1):+.1f}%", ha="center", va="bottom", fontsize=6.8, color=INK)
         ax.set_ylim(0, 2000)
+        ax.set_yticks([0, 500, 1000, 1500, 2000])
         ax.set_title(f"{100 - rp}% writes", loc="left", color=INK, fontsize=8.5, fontweight="bold")
         if col == 0:
             ax.set_ylabel("Whole-run throughput\n(K ops/s, 6 checkpoints in 45 s)")
         ax.grid(axis="y", color=GRID, lw=0.5, zorder=0)
 
         ax = axes[1, col]
+        base = [p[0] for p in data["baseline"][0]]
+        gain = [100 * (v[0] / b - 1) for v, b in zip(data["viewpooled"][0], base)]
+        ax.plot(cs, gain, color=STYLE["viewpooled"]["color"], lw=1.3, marker="o", ms=5, zorder=3)
+        for c, g in zip(cs, gain):
+            ax.text(c, g + 1.6, f"{g:.1f}", ha="center", va="bottom", fontsize=6.3, color=INK)
+        ax.axhline(0, color=QUIET, lw=0.6, zorder=1)
+        ax.set_ylim(0, 22)
+        ax.set_yticks([0, 5, 10, 15, 20])
+        if col == 0:
+            ax.set_ylabel("Whole-run gain of\nviews + pooling (%)")
+        ax.grid(axis="y", color=GRID, lw=0.5, zorder=0)
+
+        ax = axes[2, col]
         for cfg in CONFIGS:
             line(ax, cs, data[cfg][1], cfg)
         ax.axhline(100, color=QUIET, lw=0.6, ls=(0, (3, 2)), zorder=1)
@@ -85,7 +108,13 @@ def main():
     handles = [Line2D([], [], color=STYLE[c]["color"], lw=1.3, marker="o", ms=5, mfc=STYLE[c]["face"],
                       mec=STYLE[c]["color"], mew=1.1, label=STYLE[c]["label"]) for c in CONFIGS]
     handles.append(Line2D([], [], color=QUIET, lw=0.8, marker="_", ms=6, label="min–max"))
-    fig.legend(handles=handles, loc="lower center", ncol=3, frameon=False, bbox_to_anchor=(0.5, -0.04))
+    for col, rp in enumerate(READPCT):
+        print(f"{100 - rp}% writes")
+        for i, c in enumerate(cs):
+            b, v = series("baseline", rp, [c]), series("viewpooled", rp, [c])
+            print(f"  c={c:3d}  whole {b[0][0][0]:.0f} -> {v[0][0][0]:.0f} K ops/s ({100 * (v[0][0][0] / b[0][0][0] - 1):+.1f}%)"
+                  f"  ckpt {b[1][0][0]:.0f}% -> {v[1][0][0]:.0f}%  runs {b[0][0][3]}/{v[0][0][3]}")
+    fig.legend(handles=handles, loc="lower center", ncol=3, frameon=False, bbox_to_anchor=(0.5, -0.03))
     for ext in ("pdf", "png"):
         fig.savefig(os.path.join(HERE, f"paper1_readheavy_scaling.{ext}"), bbox_inches="tight")
     plt.close(fig)
