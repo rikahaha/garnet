@@ -34,10 +34,10 @@ RESULTS = os.path.join(HERE, "..", "throughput", "results_cygnus_readheavy")
 DROP = {"baseline_c128_rp99_r3", "pooled_c128_rp99_r3", "pooled_c128_rp99_r4"}
 INK, QUIET, GRID, SHADE = "#1f1f1f", "#5f5f5f", "#e6e6e6", "#9a9a9a"
 STYLE = {
-    "baseline":   {"label": "Garnet",          "color": "#8a8a8a", "face": "white"},
+    "baseline":   {"label": "Original",          "color": "#8a8a8a", "face": "white"},
     "pooled":     {"label": "Pooling only",    "color": "#4d4d4d", "face": "#4d4d4d"},
-    "view":       {"label": "Views",           "color": "#eb6834", "face": "#eb6834"},
-    "viewpooled": {"label": "Views + pooling", "color": "#2a78d6", "face": "#2a78d6"},
+    "view":       {"label": "View",           "color": "#eb6834", "face": "#eb6834"},
+    "viewpooled": {"label": "View + Pooling", "color": "#2a78d6", "face": "#2a78d6"},
 }
 CLIENTS = [16, 64, 128]
 READPCT = [99, 95]
@@ -141,7 +141,7 @@ def main_fig():
     ax.axhline(100, color=QUIET, lw=0.6, ls=(0, (3, 2)), zorder=1)
     ax.set_ylim(-5, 132)
     ax.set_yticks([0, 25, 50, 75, 100])
-    ax.set_ylabel("% of normal throughput")
+    ax.set_ylabel("% of reference throughput")
     ax.grid(axis="y", color=GRID, lw=0.5, zorder=0)
     ax.set_title("(b) Throughput during each checkpoint", loc="left", color=INK, fontsize=8)
     ax.text(-0.02, -0.035, "clients", transform=ax.transAxes, ha="right", va="top", fontsize=7, color=QUIET)
@@ -159,7 +159,7 @@ def main_fig():
     ax.axhline(0, color=QUIET, lw=0.6, zorder=1)
     ax.set_ylim(-8, 24)
     ax.set_yticks([-5, 0, 5, 10, 15, 20])
-    ax.set_ylabel("Change vs Garnet (%)")
+    ax.set_ylabel("Change vs Original (%)")
     ax.grid(axis="y", color=GRID, lw=0.5, zorder=0)
     ax.set_title("(c) Over the 45 s run (6 checkpoints)", loc="left", color=INK, fontsize=8)
     ax.text(-0.02, -0.035, "clients", transform=ax.transAxes, ha="right", va="top", fontsize=7, color=QUIET)
@@ -178,7 +178,7 @@ def ablation_fig():
     cfgs = list(STYLE)
     fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.3), gridspec_kw=dict(wspace=0.3))
     for col, (title, idx, ylim, yl) in enumerate((
-            ("(a) Throughput during each checkpoint", 0, (-5, 125), "% of normal throughput"),
+            ("(a) Throughput during each checkpoint", 0, (-5, 125), "% of reference throughput"),
             ("(b) Checkpoint duration", 1, (0, 3.3), "Seconds"))):
         ax = axes[col]
         for g, rp in enumerate(READPCT):

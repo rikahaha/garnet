@@ -33,10 +33,10 @@ RESULTS = os.path.join(HERE, "..", "throughput", "results_cygnus_extra_32g", "fo
 INK, QUIET, GRID = "#1f1f1f", "#5f5f5f", "#e6e6e6"
 # Same encoding as the other paper 1 figures; pooling only is "Garnet + pooling": dark gray, solid.
 STYLE = {
-    "baseline":   {"label": "Garnet",            "color": "#8a8a8a", "face": "white",   "hatch": "////"},
+    "baseline":   {"label": "Original",            "color": "#8a8a8a", "face": "white",   "hatch": "////"},
     "pooled":     {"label": "Pooling only",     "color": "#4d4d4d", "face": "#4d4d4d", "hatch": ""},
-    "view":       {"label": "Views",             "color": "#eb6834", "face": "#eb6834", "hatch": ""},
-    "viewpooled": {"label": "Views + pooling",  "color": "#2a78d6", "face": "#2a78d6", "hatch": ""},
+    "view":       {"label": "View",             "color": "#eb6834", "face": "#eb6834", "hatch": ""},
+    "viewpooled": {"label": "View + Pooling",  "color": "#2a78d6", "face": "#2a78d6", "hatch": ""},
 }
 CONFIGS = list(STYLE)
 TICK = [pe.Stroke(linewidth=2.8, foreground=INK), pe.Normal()]   # white line with a dark outline: visible on every fill
@@ -73,7 +73,7 @@ def main():
     fig, axes = plt.subplots(1, 4, figsize=(7.0, 2.25))
 
     bars(axes[0], {c: data[c]["ret"] for c in CONFIGS}, "{:.0f}", (0, 125),
-         "(a) Checkpoint throughput", "% of steady state", 3)
+         "(a) Checkpoint throughput", "% of reference", 3)
     axes[0].axhline(100, color=QUIET, lw=0.6, ls=":", zorder=1)
     axes[0].set_yticks([0, 25, 50, 75, 100])
 
@@ -89,7 +89,7 @@ def main():
                    loc="upper left", frameon=False, handlelength=1.4, borderaxespad=0.1, fontsize=6.8)
 
     bars(axes[3], {c: [a / 1024 for a in data[c]["alloc_ck"]] for c in CONFIGS}, "{:.2f}", (0, 4.2),
-         "(d) Allocated in checkpoints", "GiB per run", 0.1)
+         "(d) Allocated in checkpoints", "GiB per trial", 0.1)
 
     handles = [Patch(facecolor=STYLE[c]["face"], edgecolor=STYLE[c]["color"], hatch=STYLE[c]["hatch"], label=STYLE[c]["label"])
                for c in CONFIGS]

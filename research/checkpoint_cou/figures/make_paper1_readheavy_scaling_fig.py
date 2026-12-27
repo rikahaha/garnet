@@ -87,7 +87,7 @@ def main():
         ax.set_ylim(0, 22)
         ax.set_yticks([0, 5, 10, 15, 20])
         if col == 0:
-            ax.set_ylabel("Whole-run gain of\nviews + pooling (%)")
+            ax.set_ylabel("Whole-run gain of\nView + Pooling (%)")
         ax.grid(axis="y", color=GRID, lw=0.5, zorder=0)
 
         ax = axes[2, col]
@@ -97,7 +97,7 @@ def main():
         ax.set_ylim(0, 120)
         ax.set_yticks([0, 25, 50, 75, 100])
         if col == 0:
-            ax.set_ylabel("Throughput during\ncheckpoints (% of normal)")
+            ax.set_ylabel("Throughput during\ncheckpoints (% of reference)")
         ax.grid(axis="y", color=GRID, lw=0.5, zorder=0)
         ax.set_xscale("log", base=2)
         ax.set_xticks(cs)
