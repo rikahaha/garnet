@@ -6,6 +6,7 @@ Disk-stall runs in make_paper1_readheavy_fig.DROP are left out.
 
 paper1_readheavy_scaling (columns: 1% and 5% writes)
   top:    whole-run throughput (completed commands / 45 s, 6 checkpoints): mean, error bar = min-max over runs;
+          the area between the two means is shaded and the gap is labeled at the two largest client counts;
   middle: whole-run gain of views + pooling over Garnet (ratio of the means, %);
   bottom: throughput during checkpoints as % of the run's normal throughput (mean over all checkpoint windows),
           error bar = min-max over windows.
@@ -63,18 +64,23 @@ def line(ax, cs, pts, cfg):
 
 def main():
     cs = clients()
-    fig, axes = plt.subplots(3, 2, figsize=(7.0, 5.6), sharex=True,
-                             gridspec_kw=dict(hspace=0.32, wspace=0.25, height_ratios=[1.2, 0.75, 1]))
+    fig, axes = plt.subplots(3, 2, figsize=(7.0, 6.2), sharex=True,
+                             gridspec_kw=dict(hspace=0.3, wspace=0.25, height_ratios=[1.9, 0.65, 0.95]))
     for col, rp in enumerate(READPCT):
         data = {cfg: series(cfg, rp, cs) for cfg in CONFIGS}
         ax = axes[0, col]
         for cfg in CONFIGS:
             line(ax, cs, data[cfg][0], cfg)
-        ax.set_ylim(0, 2000)
-        ax.set_yticks([0, 500, 1000, 1500, 2000])
+        lo, hi = [p[0] for p in data["baseline"][0]], [p[0] for p in data["viewpooled"][0]]
+        ax.fill_between(cs, lo, hi, color=STYLE["viewpooled"]["color"], alpha=0.15, lw=0, zorder=1)
+        for c, b, v in list(zip(cs, lo, hi))[-2:]:          # label the absolute gap at the two largest client counts
+            ax.annotate(f"+{v - b:.0f}K", xy=(c, (b + v) / 2), xytext=(-7, 0), textcoords="offset points",
+                        ha="right", va="center", fontsize=6.8, color=STYLE["viewpooled"]["color"], fontweight="bold")
+        ax.set_ylim(0, 1900)
+        ax.set_yticks([0, 250, 500, 750, 1000, 1250, 1500, 1750])
         ax.set_title(f"{100 - rp}% writes", loc="left", color=INK, fontsize=8.5, fontweight="bold")
         if col == 0:
-            ax.set_ylabel("Whole-run throughput\n(K ops/s, 6 checkpoints in 45 s)")
+            ax.set_ylabel("Whole-run throughput\n(K ops/s, 45 s, 6 checkpoints)")
         ax.grid(axis="y", color=GRID, lw=0.5, zorder=0)
 
         ax = axes[1, col]
@@ -87,7 +93,7 @@ def main():
         ax.set_ylim(0, 22)
         ax.set_yticks([0, 5, 10, 15, 20])
         if col == 0:
-            ax.set_ylabel("Whole-run gain of\nView + Pooling (%)")
+            ax.set_ylabel("Gain (%)")
         ax.grid(axis="y", color=GRID, lw=0.5, zorder=0)
 
         ax = axes[2, col]
@@ -97,7 +103,7 @@ def main():
         ax.set_ylim(0, 120)
         ax.set_yticks([0, 25, 50, 75, 100])
         if col == 0:
-            ax.set_ylabel("Throughput during\ncheckpoints (% of reference)")
+            ax.set_ylabel("During checkpoints\n(% of reference)")
         ax.grid(axis="y", color=GRID, lw=0.5, zorder=0)
         ax.set_xscale("log", base=2)
         ax.set_xticks(cs)
@@ -114,7 +120,8 @@ def main():
             b, v = series("baseline", rp, [c]), series("viewpooled", rp, [c])
             print(f"  c={c:3d}  whole {b[0][0][0]:.0f} -> {v[0][0][0]:.0f} K ops/s ({100 * (v[0][0][0] / b[0][0][0] - 1):+.1f}%)"
                   f"  ckpt {b[1][0][0]:.0f}% -> {v[1][0][0]:.0f}%  runs {b[0][0][3]}/{v[0][0][3]}")
-    fig.legend(handles=handles, loc="lower center", ncol=3, frameon=False, bbox_to_anchor=(0.5, -0.03))
+    fig.align_ylabels(axes[:, 0])
+    fig.legend(handles=handles, loc="lower center", ncol=3, frameon=False, bbox_to_anchor=(0.5, 0.0))
     for ext in ("pdf", "png"):
         fig.savefig(os.path.join(HERE, f"paper1_readheavy_scaling.{ext}"), bbox_inches="tight")
     plt.close(fig)

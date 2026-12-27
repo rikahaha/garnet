@@ -8,14 +8,14 @@ Configurations: baseline (unmodified Garnet), pooled (TSAVORITE_SERIALIZE_POOLED
 viewpooled (both).
 
 paper1_fourway  four panels:
-  (a) throughput during each checkpoint as % of the run's steady state: bar = mean of 10 windows, dots = windows;
-  (b) checkpoint duration: bar = mean of 10 windows, dots = windows;
-  (c) peak server RSS after the first BGSAVE: bar = mean of 5 runs, dots = runs; outlined tick = mean RSS before the first BGSAVE;
-  (d) bytes allocated inside the two checkpoint windows of a run: bar = mean of 5 runs, dots = runs.
+  (a) throughput during each checkpoint as % of the run's steady state: bar = mean of 10 windows;
+  (b) checkpoint duration: bar = mean of 10 windows;
+  (c) peak server RSS after the first BGSAVE: bar = mean of 5 runs; outlined tick = mean RSS before the first BGSAVE;
+  (d) bytes allocated inside the two checkpoint windows of a run: bar = mean of 5 runs.\nBars show means only (no per-window or per-run points).
 
 Writes PDF (TrueType fonts) and PNG next to this script.
 """
-import os, random, statistics, sys
+import os, statistics, sys
 
 import matplotlib
 matplotlib.use("Agg")
@@ -50,15 +50,12 @@ plt.rcParams.update({
 
 
 def bars(ax, values, fmt, ylim, title, unit, label_pad):
-    """One bar per configuration (mean) with the individual observations as dots."""
-    rng = random.Random(1)
+    """One bar per configuration: the mean, labeled with its value."""
     for i, cfg in enumerate(CONFIGS):
         st, vals = STYLE[cfg], values[cfg]
         mean = statistics.mean(vals)
         ax.bar(i, mean, 0.62, color=st["face"], edgecolor=st["color"], hatch=st["hatch"], lw=0.8, zorder=2)
-        xs = [i + rng.uniform(-0.17, 0.17) for _ in vals]
-        ax.scatter(xs, vals, s=6, facecolors="white", edgecolors=INK, linewidths=0.5, zorder=4)
-        ax.text(i, max(max(vals), mean) + label_pad, fmt.format(mean), ha="center", va="bottom", fontsize=6.8, color=INK)
+        ax.text(i, mean + label_pad, fmt.format(mean), ha="center", va="bottom", fontsize=6.8, color=INK)
     ax.set_xticks([])
     ax.set_xlim(-0.6, len(CONFIGS) - 0.4)
     ax.set_ylim(*ylim)
