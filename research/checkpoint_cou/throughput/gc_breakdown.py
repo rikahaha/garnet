@@ -23,6 +23,8 @@ for cfg in ["baseline", "pooled", "view", "viewpooled"]:
             if k.startswith("GCStart"):
                 live[e["count"]] = (int(e["depth"]), TYPE.get(int(e["type"]), e["type"]), REASON.get(int(e["reason"]), e["reason"]))
                 if cur is not None and cur["gc"] is None: cur["gc"] = live[e["count"]]
+            elif k.startswith("GCEnd"):
+                live.pop(e["count"], None)
             elif k.startswith("GCSuspendEEBegin"):
                 cur = {"t0": t, "gc": None}
             elif k.startswith("GCRestartEEEnd") and cur:
