@@ -153,6 +153,7 @@ def trial(outdir, cfg, seed, sets, members, mem, log):
         for _ in range(2000): op()                       # not checkpointed
         res.update(total_ops=n, checkpoint_intervals=saves, checkpoint_seconds=durations)
         kill(p); p = None
+        res["ckpt_dir_bytes"] = sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(f"{work}/ckpt") for f in fs)
 
         p, c, rec_s = start(["--recover"])
         res["recover_to_ping_s"] = round(rec_s, 1)
@@ -208,11 +209,11 @@ def main():
             rows.append(r)
             with open(os.path.join(out, "summary.csv"), "w", newline="") as f:
                 w = csv.writer(f)
-                w.writerow(["config", "seed", "verdict", "total_ops", "ckpt1", "ckpt2", "ckpt3", "matched_k", "recover_to_ping_s", "error"])
+                w.writerow(["config", "seed", "verdict", "total_ops", "ckpt1", "ckpt2", "ckpt3", "matched_k", "recover_to_ping_s", "ckpt_dir_bytes", "error"])
                 for x in rows:
                     iv = [f"{a}-{b}" for a, b in x.get("checkpoint_intervals", [])] + [""] * 3
                     w.writerow([x["config"], x["seed"], x["verdict"], x.get("total_ops", ""), *iv[:3],
-                                " ".join(map(str, x.get("global_prefixes", []))), x.get("recover_to_ping_s", ""), x.get("error", "")])
+                                " ".join(map(str, x.get("global_prefixes", []))), x.get("recover_to_ping_s", ""), x.get("ckpt_dir_bytes", ""), x.get("error", "")])
     sys.exit(0 if all(x["verdict"] == "PASS" for x in rows) else 1)
 
 
